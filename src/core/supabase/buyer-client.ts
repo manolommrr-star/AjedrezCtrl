@@ -1,0 +1,66 @@
+import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
+
+/**
+ * Supabase client used ONLY by the public ticket-purchase pages (/torneos/*).
+ *
+ * It keeps its session under its own storage key, so:
+ * - an organizer signed in to the dashboard is never seen here (the buyer
+ *   must verify their email on this page, every time, independently);
+ * - a buyer verified here is never signed in to the dashboard;
+ * - "Cambiar correo" here never signs the organizer out.
+ *
+ * Do not import "@/core/supabase/client" or "@/core/supabase/session" from
+ * purchase-page code: that would create the dashboard client on this page.
+ */
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+export const BUYER_STORAGE_KEY = "ajedrezctrl-buyer-auth";
+export const BUYER_ACCOUNT_TYPE = "buyer";
+
+let buyerClient: SupabaseClient | null = null;
+
+export function createBuyerClient(): SupabaseClient {
+  if (!buyerClient) {
+    buyerClient = createSupabaseClient(supabaseUrl!, supabaseKey!, {
+      auth: {
+        storageKey: BUYER_STORAGE_KEY,
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        flowType: "implicit",
+      },
+    });
+  }
+  return buyerClient;
+}
+
+/**
+ * Passwordless access: sends a one-time code (and magic link) to the email.
+ * The email IS the buyer's account; it is created on first use and marked
+ * as a buyer account so it can never operate the organizer dashboard.
+ * The Supabase "Magic Link" email template must include {{ .Token }}.
+ */
+export async function sendBuyerEmailCode(email: string, redirectTo?: string) {
+  return createBuyerClient().auth.signInWithOtp({
+    email: email.trim().toLowerCase(),
+    options: {
+      shouldCreateUser: true,
+      emailRedirectTo: redirectTo,
+      data: { account_type: BUYER_ACCOUNT_TYPE },
+    },
+  });
+}
+
+export async function verifyBuyerEmailCode(email: string, token: string) {
+  return createBuyerClient().auth.verifyOtp({
+    email: email.trim().toLowerCase(),
+    token: token.trim(),
+    type: "email",
+  });
+}
+
+export async function signOutBuyer() {
+  // "local": only this browser's buyer session; never other devices/sessions.
+  return createBuyerClient().auth.signOut({ scope: "local" });
+}

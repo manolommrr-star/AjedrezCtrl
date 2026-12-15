@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+:root {
+  --bg-app: #F3F8EF;
+  --surface-card: #FFFFFF;
+  --primary: #81B64C;
+  --primary-hover: #6A9A3D;
+  --primary-active: #5A8532;
+  --primary-soft: #E6F2DE;
+  --primary-dark-text: #2A6B2E;
+  --text-main: #1C2B1F;
+  --text-secondary: #5C6B5F;
+  --border-color: #DCE8D4;
+}
+
+@theme inline {
+  --color-background: var(--bg-app);
+  --color-foreground: var(--text-main);
+  --color-brand: var(--primary);
+  --color-brand-hover: var(--primary-hover);
+  --color-brand-soft: var(--primary-soft);
+  --color-brand-dark: var(--primary-dark-text);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #F3F8EF 25%, #DCE8D4 50%, #F3F8EF 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+}

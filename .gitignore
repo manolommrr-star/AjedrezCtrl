@@ -1,0 +1,55 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files: solo .env.production (valores públicos de Supabase) se sube
+.env*
+!.env.production
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# local database backups (contain personal data)
+/backups
+
+# test data with generated credentials (local only)
+/supabase/seed.local.sql
+/supabase/TEST_CREDENTIALS.local.md
+
+# Claude Code: ajustes locales
+/.claude/settings.local.json
+
+# Supabase CLI: archivos temporales
+/supabase/.temp/
