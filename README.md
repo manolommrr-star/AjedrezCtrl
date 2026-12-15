@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AjedrezCtrl
 
-## Getting Started
+Panel para organizar torneos de ajedrez desde el celular: crear el torneo, vender boletos con QR, ver y exportar la lista de jugadores y registrar la llegada de cada uno el día del torneo.
 
-First, run the development server:
+**En línea:** https://manolommrr-star.github.io/AjedrezCtrl/
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Módulos
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Torneo:** creación del torneo y accesos directos a las herramientas.
+- **Administración:** datos de los jugadores y exportación (Excel, Swiss Manager, lista de firmas, CSV).
+- **Asistencia:** enlace de escáner QR para el staff y control de llegada.
+- **Ajustes:** métricas de venta y Mercado Pago.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Páginas públicas: compra de boletos en `/torneos/?t=<slug>` y escáner del staff en `/escanear/#<token>`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Tecnología
 
-## Learn More
+Next.js (exportación estática), React, Tailwind CSS y Supabase (base de datos, autenticación y reglas de seguridad). Todo el acceso a datos ocurre desde el navegador; la seguridad vive en las políticas y funciones de `supabase/migrations/`.
 
-To learn more about Next.js, take a look at the following resources:
+## Desarrollo local
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. `npm install`
+2. Crea `.env.local` con `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+3. `npm run dev` y abre http://localhost:3000
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Comprobaciones: `npm test`, `npm run lint` y `npx tsc --noEmit`.
 
-## Deploy on Vercel
+## Publicación
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Cada push a `main` ejecuta `.github/workflows/deploy.yml`: corre las pruebas, compila el sitio estático (`out/`) y lo publica en GitHub Pages.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Base de datos
+
+Los cambios de esquema van como migraciones en `supabase/migrations/` y se aplican con la CLI de Supabase (`supabase db push`).

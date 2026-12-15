@@ -8,8 +8,6 @@ import type {
   CreateCategoryInput,
   Registration,
   CreateRegistrationInput,
-  TournamentRound,
-  TournamentGame,
 } from "@/core/types/supabase";
 
 type TournamentRow = {
@@ -79,26 +77,6 @@ type RegistrationRow = {
   attendance_status: Registration['attendance_status'];
   checked_in_at: string | null;
   registered_at: string;
-  updated_at: string;
-};
-
-type RoundRow = {
-  id: number;
-  tournament_id: number;
-  number: number;
-  start_time: string | null;
-  end_time: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-type GameRow = {
-  id: number;
-  round_id: number;
-  white_id: number | null;
-  black_id: number | null;
-  result: TournamentGame["result"];
-  created_at: string;
   updated_at: string;
 };
 
@@ -241,25 +219,6 @@ export function transformRegistration(r: RegistrationRow): Registration {
   };
 }
 
-export function transformGame(g: GameRow): TournamentGame {
-  return {
-    ...g,
-    roundId: g.round_id,
-    whiteId: g.white_id,
-    blackId: g.black_id,
-  };
-}
-
-export function transformRound(r: RoundRow, games: GameRow[] = []): TournamentRound {
-  return {
-    ...r,
-    tournamentId: r.tournament_id,
-    startTime: r.start_time,
-    endTime: r.end_time,
-    games: games.filter((g) => g.round_id === r.id).map(transformGame),
-  };
-}
-
 export async function getUserActiveTournament(userId: string) {
   const supabase = createClient() as unknown as SupabaseClient<Database>;
   const { data, error } = await (supabase)
@@ -332,31 +291,6 @@ export async function archivePreviousTournaments(userId: string, exceptId?: numb
   await query;
 }
 
-export async function getTournaments(status?: Tournament['status']) {
-  const supabase = createClient() as unknown as SupabaseClient<Database>;
-  let query = (supabase)
-    .from("tournaments")
-    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, created_at, updated_at")
-    .order("created_at", { ascending: false });
-
-  if (status) {
-    query = query.eq("status", status);
-  }
-
-  const { data, error } = await query;
-  return { data: data?.map(transformTournament) as Tournament[] | null, error };
-}
-
-export async function getPublishedTournaments() {
-  const supabase = createClient() as unknown as SupabaseClient<Database>;
-  const { data, error } = await (supabase)
-    .from("tournaments")
-    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, created_at, updated_at")
-    .eq("status", "Publicado")
-    .order("date", { ascending: true });
-  return { data: data?.map(transformTournament) as Tournament[] | null, error };
-}
-
 /**
  * Public purchase page: pass the buyer client (createBuyerClient) so the
  * organizer's dashboard session is never used. Only published tournaments.
@@ -385,16 +319,6 @@ export async function getTournamentBySlug(slug: string, client?: SupabaseClient)
     .order("created_at", { ascending: true });
 
   return { data: transformTournament({ ...tournament, categories: categories || [] }), error: null };
-}
-
-export async function getTournamentById(id: number) {
-  const supabase = createClient() as unknown as SupabaseClient<Database>;
-  const { data, error } = await (supabase)
-    .from("tournaments")
-    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, created_at, updated_at")
-    .eq("id", id)
-    .single();
-  return { data: data ? transformTournament(data) : null, error };
 }
 
 export async function createTournament(input: CreateTournamentInput) {
@@ -651,45 +575,6 @@ export async function deleteTournament(id: number) {
   return { error };
 }
 
-export async function getTournamentCategories(tournamentId: number) {
-  const supabase = createClient() as unknown as SupabaseClient<Database>;
-  const { data, error } = await supabase
-    .from("tournament_categories")
-    .select("id, tournament_id, name, description, age_filter, min_age, max_age, price_mxn, spots_total, spots_taken, is_active, created_at, updated_at")
-    .eq("tournament_id", tournamentId)
-    .eq("is_active", true)
-    .order("created_at", { ascending: true });
-  return { data: data?.map(transformCategory) as TournamentCategory[] | null, error };
-}
-
-export async function createCategory(input: CreateCategoryInput) {
-  const supabase = createClient() as unknown as SupabaseClient<Database>;
-  const { data: { user } } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { data: null, error: { message: "Usuario no autenticado" } };
-  }
-
-  // Verify user owns the tournament
-  const { data: tournament } = await (supabase
-    .from("tournaments"))
-    .select("owner_id")
-    .eq("id", input.tournament_id)
-    .single();
-
-  if (!tournament || tournament.owner_id !== user.id) {
-    return { data: null, error: { message: "No autorizado" } };
-  }
-
-  const { data, error } = await (supabase
-    .from("tournament_categories"))
-    .insert({ ...input, description: input.description ?? null })
-    .select("id, tournament_id, name, description, age_filter, min_age, max_age, price_mxn, spots_total, spots_taken, is_active, created_at, updated_at")
-    .single();
-
-  return { data: data ? transformCategory(data) : null, error };
-}
-
 export async function updateCategory(id: number, updates: Partial<CreateCategoryInput>) {
   const supabase = createClient() as unknown as SupabaseClient<Database>;
   const { data: { user } } = await supabase.auth.getUser();
@@ -706,22 +591,6 @@ export async function updateCategory(id: number, updates: Partial<CreateCategory
     .single();
 
   return { data: data ? transformCategory(data) : null, error };
-}
-
-export async function deleteCategory(id: number) {
-  const supabase = createClient() as unknown as SupabaseClient<Database>;
-  const { data: { user } } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { error: { message: "Usuario no autenticado" } };
-  }
-
-  const { error } = await supabase
-    .from("tournament_categories")
-    .delete()
-    .eq("id", id);
-
-  return { error };
 }
 
 export async function createRegistration(
@@ -813,33 +682,6 @@ export async function getMyTournamentRegistrations(
     data: active.map((r) => transformRegistration(r as RegistrationRow)) as Registration[],
     error,
   };
-}
-
-export async function getUserRegistrations(userId?: string) {
-  const supabase = createClient() as unknown as SupabaseClient<Database>;
-  let query = supabase
-    .from("registrations")
-    .select(`
-      id, tournament_id, category_id, user_id, full_name, email, phone,
-      date_of_birth, club, payment_status, payment_reference,
-      payment_amount, paid_at, attendance_status, checked_in_at,
-      registered_at, updated_at, ticket_code, hold_expires_at, curp, city,
-      category:tournament_categories(id, tournament_id, name, description, age_filter, min_age, max_age, price_mxn, spots_total, spots_taken, is_active),
-      tournament:tournaments(id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status)
-    `)
-    .order("registered_at", { ascending: false });
-
-  if (userId) {
-    query = query.eq("user_id", userId);
-  } else {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      query = query.eq("user_id", user.id);
-    }
-  }
-
-  const { data, error } = await query;
-  return { data: data?.map(transformRegistration) as Registration[] | null, error };
 }
 
 export async function getTournamentRegistrations(tournamentId: number) {

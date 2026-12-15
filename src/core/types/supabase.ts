@@ -1,18 +1,3 @@
-export interface AuthUser {
-  id: string;
-  email: string;
-  email_confirmed_at: string | null;
-  phone: string | null;
-  phone_confirmed_at: string | null;
-  last_sign_in_at: string | null;
-  raw_app_meta_data: Record<string, unknown>;
-  raw_user_meta_data: Record<string, unknown>;
-  is_super_admin: boolean;
-  created_at: string;
-  updated_at: string;
-  is_active: boolean;
-  role: 'user' | 'organizer' | 'admin';
-}
 
 export interface Profile {
   id: string;
@@ -175,11 +160,6 @@ export interface Registration {
   updatedAt: string;
 }
 
-export interface RegistrationWithCategory extends Registration {
-  category: TournamentCategory;
-  tournament: Tournament;
-}
-
 export interface CreateTournamentInput {
   name: string;
   description?: string;
@@ -287,19 +267,6 @@ export interface TournamentRound {
   games?: TournamentGame[];
 }
 
-export interface CreateRoundInput {
-  tournament_id: number;
-  number?: number;
-  start_time?: string | null;
-  end_time?: string | null;
-}
-
-export interface GameInput {
-  white_id: number | null;
-  black_id: number | null;
-  result?: GameResult | null;
-}
-
 export interface AuthState {
   user: UserWithAuth | null;
   loading: boolean;
@@ -343,15 +310,6 @@ export type CameraPermissionState =
   | 'denied'
   | 'unsupported';
 
-export interface QRTicketPayload {
-  registrationId: number;
-  tournamentId: number;
-  categoryId?: number;
-  code: string;
-  email?: string;
-  fullName?: string;
-}
-
 export interface QRValidationResult {
   status: QRValidationStatus;
   title: string;
@@ -382,8 +340,6 @@ export type RegistrationSortField =
   | 'payment_status'
   | 'attendance_status'
   | 'date_of_birth';
-
-export type ExportFormat = 'xlsx' | 'swiss_csv' | 'csv';
 
 export interface RegistrationKpis {
   total: number;
@@ -468,21 +424,6 @@ export interface SellerTournament {
 export type AttendanceStatus = 'Presente' | 'Pendiente' | 'Ausente';
 export type PaymentStatus = 'Pagado' | 'Pendiente';
 
-export interface Participant {
-  id: number;
-  ownerId: string;
-  initials: string;
-  avatarColor?: string;
-  name: string;
-  email: string;
-  curp?: string;
-  birthDate?: string;
-  tournament: string;
-  paymentStatus: PaymentStatus;
-  status: AttendanceStatus;
-  registeredAt: string;
-}
-
 export interface ToastMessage {
   id: number;
   message: string;
@@ -526,33 +467,5 @@ export function toSellerCategory(
     priceMxn: c.priceMxn,
     spotsTotal: c.spotsTotal,
     spotsTaken: c.spotsTaken,
-  };
-}
-
-export function toParticipant(r: Registration, index: number): Participant {
-  const colors = ['#2A6B2E', '#4F46E5', '#0284C7', '#D97706', '#7C3AED'];
-  return {
-    id: r.id,
-    ownerId: r.user_id,
-    initials: r.full_name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2),
-    avatarColor: colors[index % colors.length],
-    name: r.full_name,
-    email: r.email,
-    curp: r.curp ?? undefined,
-    birthDate: r.date_of_birth || undefined,
-    tournament: r.tournament?.name || '',
-    paymentStatus: r.payment_status as PaymentStatus,
-    status: r.attendance_status as AttendanceStatus,
-    registeredAt: r.registered_at
-      ? `${new Date(r.registered_at).toLocaleTimeString('es-MX', {
-          hour: '2-digit',
-          minute: '2-digit',
-        })} hs`
-      : '—',
   };
 }

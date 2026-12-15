@@ -48,8 +48,10 @@ next-env.d.ts
 /supabase/seed.local.sql
 /supabase/TEST_CREDENTIALS.local.md
 
-# Claude Code: ajustes locales
-/.claude/settings.local.json
-
 # Supabase CLI: archivos temporales
 /supabase/.temp/
+
+# Generados localmente por herramientas (next dev, Claude Code)
+/AGENTS.md
+/CLAUDE.md
+/.claude/

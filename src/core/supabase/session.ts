@@ -4,15 +4,6 @@ import { absoluteUrl } from "@/core/lib/routes";
 export const supabase = createClient();
 
 /**
- * Gets the current authenticated user from Supabase Auth.
- * Use this in client components.
- */
-export async function getCurrentUser() {
-  const { data: { user } } = await supabase.auth.getUser();
-  return user;
-}
-
-/**
  * Gets the current session from Supabase Auth.
  * Use this in client components.
  */
@@ -77,37 +68,6 @@ export async function resetPassword(email: string) {
     redirectTo: absoluteUrl('/auth/reset-password/'),
   });
   return { data, error };
-}
-
-/**
- * Updates user password (requires active session).
- */
-export async function updatePassword(newPassword: string) {
-  const { data, error } = await supabase.auth.updateUser({ password: newPassword });
-  return { data, error };
-}
-
-/**
- * Updates user metadata (requires active session).
- */
-export async function updateUserMetadata(metadata: Record<string, unknown>) {
-  const { data, error } = await supabase.auth.updateUser({ data: metadata });
-  return { data, error };
-}
-
-/**
- * Gets user profile with auth info using the RPC function.
- */
-export async function getUserProfile() {
-  const { data, error } = await supabase.rpc("get_my_profile");
-  return { data: data as import("@/core/types/supabase").UserWithAuth | null, error };
-}
-
-/**
- * Checks if a user is an active organizer.
- */
-export async function checkOrganizerRole(userId?: string): Promise<boolean> {
-  return isOrganizer(userId);
 }
 
 /** True if the (current) account is an active organizer (public.organizers). */
