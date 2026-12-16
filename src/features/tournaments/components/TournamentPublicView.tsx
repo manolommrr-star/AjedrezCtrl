@@ -6,6 +6,7 @@ import {
   Check,
   ChevronRight,
   Clock,
+  CreditCard,
   Download,
   Info,
   LogOut,
@@ -30,6 +31,7 @@ import {
 import { formValue } from "@/core/lib/form";
 import { ageFitsCategory, isActiveRegistration } from "@/features/registrations/lib/table-utils";
 import { formatTicketCode, ticketQrPayload } from "@/features/qr-checkin/lib/qr-validation";
+import { checkPayment, needsOnlinePayment, payRegistration } from "@/features/payments/mercado-pago";
 import { renderTicketImage } from "@/features/tournaments/lib/ticket-image";
 import {
   createRegistration,
@@ -58,6 +60,8 @@ const buyerDb = createBuyerClient();
 type Step = "category" | "email" | "code" | "details" | "ticket";
 
 const OTP_LENGTH = 6;
+/** Al volver de Mercado Pago: cuántas veces preguntar por el pago, cada 3 segundos. */
+const PAYMENT_CHECKS = 6;
 const RESEND_SECONDS = 60; // matches auth.email.max_frequency
 
 /* ------------------------------------------------------------------------- */
@@ -154,6 +158,13 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   const ticketQrUrl = ticketQr && activeTicket && ticketQr.id === activeTicket.id ? ticketQr.url : null;
   const [savingTicket, setSavingTicket] = useState(false);
   const [saveError, setSaveError] = useState("");
+  // Pago en línea
+  const [returning] = useState(
+    () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("pago")
+  );
+  const [payLoading, setPayLoading] = useState(false);
+  const [checkingPayment, setCheckingPayment] = useState(false);
+  const [payMessage, setPayMessage] = useState("");
 
   /* ---------------------------- data loading ----------------------------- */
 
@@ -209,13 +220,13 @@ export function TournamentPublicView({ slug }: { slug: string }) {
         // (activeTicket is only rendered on the ticket step, so setting it here is harmless.)
         setActiveTicket(existing);
         setTicketIsExisting(true);
-        setStep((s) => (s === "code" || s === "details" ? "ticket" : s));
+        setStep((s) => (returning || s === "code" || s === "details" ? "ticket" : s));
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [authEmail, tournamentId]);
+  }, [authEmail, tournamentId, returning]);
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -244,6 +255,55 @@ export function TournamentPublicView({ slug }: { slug: string }) {
       cancelled = true;
     };
   }, [activeTicket]);
+
+  /** Pregunta por el pago hasta que se confirme o se acaben los intentos. */
+  const confirmPayment = useCallback(async (ticket: Registration, attempts: number, isCancelled: () => boolean) => {
+    setCheckingPayment(true);
+    setPayMessage("");
+    let message = "Todavía no vemos tu pago. Si ya pagaste, espera un momento y vuelve a revisar.";
+    for (let i = 0; i < attempts; i++) {
+      if (i > 0) await new Promise((r) => setTimeout(r, 3000));
+      if (isCancelled()) return;
+      const { data, error: err } = await checkPayment(buyerDb, ticket.id);
+      if (isCancelled()) return;
+      if (err) message = err;
+      else if (data?.status === null) message = "Tu lugar se liberó. Si ya habías pagado, el dinero se te devuelve.";
+      else if (data && data.status !== "Pendiente") {
+        const paid = { ...ticket, payment_status: data.status, hold_expires_at: null };
+        setActiveTicket(paid);
+        setMyTickets((prev) => prev.map((t) => (t.id === paid.id ? paid : t)));
+        setTicketIsExisting(false);
+        message = "";
+        break;
+      }
+    }
+    setPayMessage(message);
+    setCheckingPayment(false);
+  }, []);
+
+  // De regreso de Mercado Pago: confirma el pago sin que el comprador haga nada.
+  const unpaidTicket =
+    activeTicket && tournament && needsOnlinePayment(activeTicket, tournament) ? activeTicket : null;
+  const confirmedReturn = useRef(false);
+  useEffect(() => {
+    if (!returning || !unpaidTicket || confirmedReturn.current) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      confirmedReturn.current = true;
+      void confirmPayment(unpaidTicket, PAYMENT_CHECKS, () => cancelled);
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      if (!confirmedReturn.current) cancelled = true;
+    };
+  }, [returning, unpaidTicket, confirmPayment]);
+
+  useEffect(() => {
+    // Al volver con "atrás" desde Mercado Pago, el botón no se queda cargando.
+    const onShow = (e: PageTransitionEvent) => e.persisted && setPayLoading(false);
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   /* ------------------------------- actions ------------------------------- */
 
@@ -414,11 +474,25 @@ export function TournamentPublicView({ slug }: { slug: string }) {
       setBuyerCurp("");
       setStep("ticket");
       void refreshTournament();
+      if (needsOnlinePayment(created, tournament)) await goToPayment(created);
     } catch {
       setRegisterError("Error inesperado. Inténtalo de nuevo.");
     } finally {
       setRegisterLoading(false);
     }
+  };
+
+  /** Lleva a la página de pago. Si no se puede, el boleto queda apartado y se puede reintentar. */
+  const goToPayment = async (t: Registration) => {
+    setPayLoading(true);
+    setPayMessage("");
+    const { data, error: err } = await payRegistration(buyerDb, t.id);
+    if (data) {
+      window.location.assign(data.url);
+      return; // sigue cargando hasta salir de la página
+    }
+    setPayMessage(err ?? "");
+    setPayLoading(false);
   };
 
   const openTicket = (t: Registration) => {
@@ -949,8 +1023,10 @@ export function TournamentPublicView({ slug }: { slug: string }) {
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-[#1F4A24] text-white shadow-xl">
               <div className="shrink-0 px-5 pt-4 pb-3 text-center">
                 <p className="inline-flex items-center gap-1.5 rounded-full bg-[#81B64C]/20 px-3 py-1 text-[11px] font-bold tracking-wide text-[#A8D97C] uppercase">
-                  <Check className="h-3.5 w-3.5" />
-                  {!isActiveRegistration(activeTicket)
+                  {unpaidTicket ? <Clock className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
+                  {unpaidTicket
+                    ? "Falta pagar"
+                    : !isActiveRegistration(activeTicket)
                     ? activeTicket.payment_status === "Reembolsado"
                       ? "Boleto reembolsado"
                       : "Boleto cancelado"
@@ -963,7 +1039,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                     Este boleto ya no es válido para entrar. Si es un error, habla con el organizador.
                   </p>
                 )}
-                {ticketIsExisting && isActiveRegistration(activeTicket) && (
+                {ticketIsExisting && !unpaidTicket && isActiveRegistration(activeTicket) && (
                   <p role="status" className="mt-1.5 text-[12px] leading-snug text-[#E7C77A]">
                     Solo hay un boleto por correo en cada torneo. Este es el tuyo.
                   </p>
@@ -977,6 +1053,33 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                 <span className="absolute -top-3 -left-8 h-6 w-6 rounded-full bg-[#F3F8EF]" />
                 <span className="absolute -top-3 -right-8 h-6 w-6 rounded-full bg-[#F3F8EF]" />
               </div>
+              {unpaidTicket ? (
+                <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-5 text-center" aria-live="polite">
+                  <p className="text-4xl font-extrabold tracking-tight">
+                    {formatMoney(Number(unpaidTicket.payment_amount ?? 0))}
+                    <span className="ml-1 text-sm font-medium text-[#C6DDB8]">MXN</span>
+                  </p>
+                  <p className="mt-3 text-[15px] leading-relaxed text-[#DCE8D4]">
+                    {checkingPayment
+                      ? "Confirmando tu pago…"
+                      : unpaidTicket.hold_expires_at
+                        ? `Tu lugar está apartado hasta las ${new Date(unpaidTicket.hold_expires_at).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })} Tu QR aparece aquí al pagar.`
+                        : "Tu QR aparece aquí al pagar."}
+                  </p>
+                  {payMessage && !checkingPayment && (
+                    <p role="alert" className="mt-3 text-[14px] leading-snug font-semibold text-[#E7C77A]">{payMessage}</p>
+                  )}
+                  {!checkingPayment && (
+                    <button
+                      type="button"
+                      onClick={() => void confirmPayment(unpaidTicket, 1, () => false)}
+                      className="mt-4 min-h-10 text-[14px] font-semibold text-[#A8C98A] underline underline-offset-2"
+                    >
+                      Ya pagué, revisar
+                    </button>
+                  )}
+                </div>
+              ) : (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-5 py-3">
                 {/* QR shrinks with the available height so the ticket always fits */}
                 <div className="aspect-square h-full max-h-[260px] min-h-[140px] max-w-full rounded-2xl bg-white p-2.5">
@@ -991,8 +1094,9 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                   {formatTicketCode(activeTicket.ticket_code)}
                 </p>
               </div>
+              )}
               <p className="shrink-0 px-5 pb-4 text-center text-[12px] leading-snug text-[#C6DDB8]">
-                Muéstralo en la entrada. Para verlo de nuevo entra con{" "}
+                {unpaidTicket ? "Para volver a este boleto entra con" : "Muéstralo en la entrada. Para verlo de nuevo entra con"}{" "}
                 <span className="text-white">{activeTicket.email}</span>.{" "}
                 <button
                   type="button"
@@ -1023,10 +1127,24 @@ export function TournamentPublicView({ slug }: { slug: string }) {
         {step === "details" && selectedCategory && (
           <PrimaryButton form="details-form" disabled={registerLoading || spotsLeft(selectedCategory) <= 0}>
             <Ticket className="h-5 w-5 text-[#81B64C]" />
-            {registerLoading ? "Generando boleto…" : `Comprar · ${formatMoney(selectedCategory.price_mxn)} MXN`}
+            {registerLoading
+              ? "Generando boleto…"
+              : `${tournament.online_payment && selectedCategory.price_mxn > 0 ? "Pagar" : "Comprar"} · ${formatMoney(selectedCategory.price_mxn)} MXN`}
           </PrimaryButton>
         )}
-        {step === "ticket" && activeTicket && (
+        {step === "ticket" && unpaidTicket && (
+          <button
+            type="button"
+            onClick={() => void goToPayment(unpaidTicket)}
+            disabled={payLoading || checkingPayment}
+            aria-busy={payLoading}
+            className="inline-flex min-h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#81B64C] px-5 text-base font-bold text-[#14210C] active:bg-[#6A9A3D] disabled:opacity-60"
+          >
+            <CreditCard className="h-5 w-5" />
+            {payLoading ? "Abriendo Mercado Pago…" : "Pagar con Mercado Pago"}
+          </button>
+        )}
+        {step === "ticket" && activeTicket && !unpaidTicket && (
           <>
             {saveError && (
               <p role="alert" className="mb-2 text-center text-[13px] font-medium text-[#B91C1C]">

@@ -1,0 +1,40 @@
+import { FunctionsHttpError, type SupabaseClient } from "@supabase/supabase-js";
+import type { Registration, Tournament } from "@/core/types/supabase";
+
+/**
+ * Llamadas a la función `mercado-pago` (servidor). El cliente se recibe como
+ * parámetro para no mezclar la sesión del organizador con la del comprador.
+ */
+async function call<T>(client: SupabaseClient, body: Record<string, unknown>): Promise<{ data?: T; error?: string }> {
+  const { data, error } = await client.functions.invoke<T>("mercado-pago", { body });
+  if (!error) return { data: data as T };
+  if (error instanceof FunctionsHttpError) {
+    const detail = (await (error.context as Response).json().catch(() => null)) as { error?: string } | null;
+    if (detail?.error) return { error: detail.error };
+  }
+  return { error: "Mercado Pago no está disponible en este momento." };
+}
+
+export const startConnection = (client: SupabaseClient) => call<{ url: string }>(client, { action: "start" });
+
+export const finishConnection = (client: SupabaseClient, code: string, state: string) =>
+  call<{ label: string }>(client, { action: "finish", code, state });
+
+export const payRegistration = (client: SupabaseClient, registrationId: number) =>
+  call<{ url: string }>(client, { action: "pay", registration_id: registrationId });
+
+export const checkPayment = (client: SupabaseClient, registrationId: number) =>
+  call<{ status: Registration["payment_status"] | null }>(client, { action: "check", registration_id: registrationId });
+
+/** Boleto que se paga en línea y todavía no está pagado: aún no sirve para entrar. */
+export function needsOnlinePayment(
+  r: Pick<Registration, "payment_status" | "attendance_status">,
+  t: Pick<Tournament, "online_payment">
+): boolean {
+  return Boolean(t.online_payment) && r.payment_status === "Pendiente" && r.attendance_status !== "Retirado";
+}
+
+/** El pago lo registró Mercado Pago (no el organizador a mano). */
+export function paidWithMercadoPago(r: Pick<Registration, "payment_reference">): boolean {
+  return Boolean(r.payment_reference?.startsWith("MP-"));
+}

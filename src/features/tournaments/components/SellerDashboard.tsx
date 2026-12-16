@@ -74,6 +74,7 @@ function SellerDashboardContent() {
     dataLoading,
     registrations,
     registrationsLoading,
+    refreshActiveTournament,
     createActiveTournament,
     saveTournamentEdits,
     publishActiveTournament,
@@ -280,6 +281,7 @@ function SellerDashboardContent() {
         user={{ name: activeUser.name, email: activeUser.email }}
         tournament={activeTournament}
         registrations={registrations}
+        onTournamentChanged={refreshActiveTournament}
         onSignOut={handleSignOut}
       />
     );

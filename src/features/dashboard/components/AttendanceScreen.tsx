@@ -3,6 +3,7 @@
 import { Check, ClipboardCheck, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Registration, Tournament } from "@/core/types/supabase";
+import { paidWithMercadoPago } from "@/features/payments/mercado-pago";
 import { formatTicketCode } from "@/features/qr-checkin/lib/qr-validation";
 import { filterRegistrations, DEFAULT_REGISTRATION_FILTERS, isActiveRegistration, sortRegistrations } from "@/features/registrations/lib/table-utils";
 import { StaffScannerLink } from "@/features/dashboard/components/StaffScannerLink";
@@ -323,6 +324,12 @@ export function AttendanceScreen({
                 disabled={busyId === selected.id}
                 onChange={(v) => void setPayment(selected, v)}
               />
+              {paidWithMercadoPago(selected) && (
+                <p className="mt-2 text-[13px] leading-snug text-[#5C6B5F]">
+                  Se pagó con Mercado Pago. Para devolver el dinero, haz el reembolso en tu cuenta de Mercado Pago: el boleto
+                  se marca solo. Cambiarlo aquí no devuelve el dinero.
+                </p>
+              )}
             </div>
           </div>
         )}

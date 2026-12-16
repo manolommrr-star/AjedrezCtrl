@@ -1,9 +1,10 @@
 "use client";
 
-import { BarChart3, CreditCard, ExternalLink, LogOut, Mail, ShieldCheck } from "lucide-react";
+import { BarChart3, ExternalLink, LogOut, Mail, ShieldCheck } from "lucide-react";
 import { useMemo, useState } from "react";
 import { absoluteUrl, tournamentPath } from "@/core/lib/routes";
 import type { Registration, Tournament } from "@/core/types/supabase";
+import { MercadoPagoCard } from "@/features/payments/MercadoPagoCard";
 import { isActiveRegistration } from "@/features/registrations/lib/table-utils";
 import { Btn, Card, Progress, SectionTitle, formatMoney, initials } from "@/features/dashboard/components/ui";
 
@@ -128,7 +129,7 @@ function Metrics({ tournament, registrations }: { tournament: Tournament; regist
   const tiles: [string, string, string | null, string?][] = [
     ["Vendidos", `${m.sold} / ${m.capacity}`, `${m.occupancy}% del cupo`],
     ["Cobrado", formatMoney(m.paid), null, "text-[#2A6B2E]"],
-    ["Por cobrar", formatMoney(m.owed), m.owed > 0 ? "En la entrada" : "Nada pendiente", m.owed > 0 ? "text-[#92400E]" : undefined],
+    ["Por cobrar", formatMoney(m.owed), m.owed > 0 ? (tournament.online_payment ? "Boletos sin pagar" : "En la entrada") : "Nada pendiente", m.owed > 0 ? "text-[#92400E]" : undefined],
     ["Llegaron", `${m.arrived}`, `${m.arrivedPct}% de los inscritos`],
   ];
 
@@ -174,11 +175,13 @@ export function SettingsScreen({
   user,
   tournament,
   registrations,
+  onTournamentChanged,
   onSignOut,
 }: {
   user: { name: string; email: string };
   tournament: Tournament | null;
   registrations: Registration[];
+  onTournamentChanged: () => Promise<void> | void;
   onSignOut: () => Promise<void> | void;
 }) {
   const [signingOut, setSigningOut] = useState(false);
@@ -204,26 +207,7 @@ export function SettingsScreen({
 
       <div>
         <SectionTitle>Mercado Pago</SectionTitle>
-        <Card className="space-y-3">
-          <div className="flex items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#E6F2DE] text-[#2A6B2E]">
-              <CreditCard className="h-5 w-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="flex items-center gap-2 text-[15px] font-bold">
-                Cobro en línea
-                <span className="rounded-full bg-[#F3F8EF] px-2 py-0.5 text-[11px] font-bold text-[#5C6B5F]">Próximamente</span>
-              </p>
-              <p className="mt-0.5 text-[13px] leading-relaxed text-[#5C6B5F]">
-                Conecta tu cuenta para que los jugadores paguen al comprar su boleto. Mientras tanto, los boletos se apartan sin
-                cobro y el pago se registra en la entrada (Asistencia → toca al jugador).
-              </p>
-            </div>
-          </div>
-          <Btn full disabled icon={<CreditCard className="h-5 w-5" />}>
-            Conectar Mercado Pago
-          </Btn>
-        </Card>
+        <MercadoPagoCard tournament={tournament} onChanged={onTournamentChanged} />
       </div>
 
       <div>

@@ -223,7 +223,7 @@ export async function getUserActiveTournament(userId: string) {
   const supabase = createClient() as unknown as SupabaseClient<Database>;
   const { data, error } = await (supabase)
     .from("tournaments")
-    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, created_at, updated_at")
+    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, online_payment, created_at, updated_at")
     .eq("owner_id", userId)
     .in("status", ["Borrador", "Publicado"])
     .order("created_at", { ascending: false })
@@ -250,7 +250,7 @@ export async function getPastTournaments(userId: string) {
   const supabase = createClient() as unknown as SupabaseClient<Database>;
   const { data, error } = await supabase
     .from("tournaments")
-    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, created_at, updated_at")
+    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, online_payment, created_at, updated_at")
     .eq("owner_id", userId)
     .in("status", ["Finalizado", "Cancelado"])
     .order("date", { ascending: false });
@@ -301,7 +301,7 @@ export async function getTournamentBySlug(slug: string, client?: SupabaseClient)
   // Obtener el torneo con columnas específicas (evita error 406 de PostgREST)
   const { data: tournament, error } = await (supabase)
     .from("tournaments")
-    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, created_at, updated_at")
+    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, online_payment, created_at, updated_at")
     .eq("slug", slug)
     .eq("status", "Publicado")
     .single();
@@ -395,7 +395,7 @@ export async function createTournament(input: CreateTournamentInput) {
   // Obtener el torneo creado por ID (columnas específicas para evitar error 406)
   const { data: tournamentData, error: fetchError } = await (supabase)
     .from("tournaments")
-    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, created_at, updated_at")
+    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, online_payment, created_at, updated_at")
     .eq("id", tournamentId)
     .single();
 
@@ -432,7 +432,7 @@ export async function updateTournament(
     .update(updates)
     .eq("id", id)
     .eq("owner_id", user.id)
-    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, created_at, updated_at")
+    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, online_payment, created_at, updated_at")
     .single();
 
   if (error || !data) {
@@ -478,7 +478,7 @@ export async function updateTournamentWithCategories(
     .update(updates)
     .eq("id", id)
     .eq("owner_id", user.id)
-    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, created_at, updated_at")
+    .select("id, owner_id, slug, name, description, date, modality, venue, system, rounds, time_control, prize_mxn, rules, registration_open_at, registration_close_at, max_participants, require_approval, status, organizer, start_date, end_date, prize_money, fide_event_id, online_payment, created_at, updated_at")
     .single();
 
   if (tournamentError || !tournamentData) {

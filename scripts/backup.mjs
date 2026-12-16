@@ -29,6 +29,7 @@ export const TABLES = [
   ["public", "tournaments"],
   ["public", "tournament_categories"],
   ["public", "registrations"],
+  ["public", "payments"],
 ];
 
 /** Una sola consulta, para que todas las tablas salgan del mismo instante. */

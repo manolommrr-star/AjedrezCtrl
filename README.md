@@ -33,6 +33,22 @@ Cada push a `main` ejecuta `.github/workflows/deploy.yml`: corre las pruebas, co
 
 Los cambios de esquema van como migraciones en `supabase/migrations/` y se aplican con la CLI de Supabase (`supabase db push`).
 
+## Mercado Pago
+
+Cada organizador conecta su cuenta en Ajustes y cobra directo en ella (Checkout Pro, modelo marketplace, sin comisión de la plataforma). Los tokens se guardan cifrados y solo los usan las Edge Functions de `supabase/functions/`:
+
+- `mercado-pago`: conectar la cuenta, abrir el cobro y confirmarlo al volver.
+- `mercado-pago-webhook`: avisos de pago y reembolso (valida la firma).
+
+Configuración, una sola vez, en [Tus integraciones](https://www.mercadopago.com.mx/developers/panel/app):
+
+1. Crear una aplicación: Pagos online, Checkout Pro, modelo Marketplace.
+2. Redirect URL: `https://manolommrr-star.github.io/AjedrezCtrl/mercado-pago/` (idéntica) y activar PKCE.
+3. Webhooks, modo productivo, evento Pagos: `https://heevarjoijuvmwxxcrgf.supabase.co/functions/v1/mercado-pago-webhook`.
+4. Guardar como secretos de Edge Functions en Supabase: `MP_CLIENT_ID`, `MP_CLIENT_SECRET` y `MP_WEBHOOK_SECRET`. Nunca en el repositorio.
+
+Las funciones se publican con `npx supabase functions deploy`. Si cambia el client secret, cada organizador debe volver a conectar su cuenta. Si cambia el dominio del sitio, definir también el secreto `SITE_URL`.
+
 ## Respaldos
 
 `npm run backup` guarda una copia restaurable de la base en `backups/` (fuera de git) y conserva las últimas 30. Necesita la sesión de la CLI (`npx supabase login`). El archivo tiene datos personales: no lo compartas. Para restaurar, sigue las instrucciones del inicio de `scripts/backup.mjs`.

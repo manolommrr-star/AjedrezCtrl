@@ -459,6 +459,18 @@
     }
   },
 
+  // Las dos validan por su cuenta: una la sesión de quien llama, la otra la firma del aviso.
+  "functions": {
+    "mercado-pago": {
+      "verify_jwt": false,
+      "import_map": "./functions/mercado-pago/deno.json"
+    },
+    "mercado-pago-webhook": {
+      "verify_jwt": false,
+      "import_map": "./functions/mercado-pago-webhook/deno.json"
+    }
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.
