@@ -1,5 +1,9 @@
 import { FunctionsHttpError, type SupabaseClient } from "@supabase/supabase-js";
 import type { Registration, Tournament } from "@/core/types/supabase";
+import { platformFeePercent } from "../../../supabase/functions/_shared/marketplace";
+
+/** Comisión de AjedrezCtrl por boleto pagado en línea (%), la misma que aplica el servidor. */
+export const FEE_PERCENT = platformFeePercent();
 
 /**
  * Llamadas a la función `mercado-pago` (servidor). El cliente se recibe como

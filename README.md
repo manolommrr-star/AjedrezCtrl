@@ -35,14 +35,14 @@ Los cambios de esquema van como migraciones en `supabase/migrations/` y se aplic
 
 ## Mercado Pago
 
-Cada organizador conecta su cuenta en Ajustes y cobra directo en ella (Checkout Pro, modelo marketplace, sin comisión de la plataforma). Los tokens se guardan cifrados y solo los usan las Edge Functions de `supabase/functions/`:
+Cada organizador conecta su cuenta en Ajustes y cobra directo en ella (OAuth y Checkout Pro). La plataforma cobra el 5% de cada boleto, descontado al organizador; se cambia en `supabase/functions/_shared/marketplace.ts` y hay que publicar las funciones y el sitio. Los tokens se guardan cifrados y solo los usan las Edge Functions de `supabase/functions/`:
 
 - `mercado-pago`: conectar la cuenta, abrir el cobro y confirmarlo al volver.
 - `mercado-pago-webhook`: avisos de pago y reembolso (valida la firma).
 
 Configuración, una sola vez, en [Tus integraciones](https://www.mercadopago.com.mx/developers/panel/app):
 
-1. Crear una aplicación: Pagos online, Checkout Pro, modelo Marketplace.
+1. Crear una aplicación: Pagos online, Checkout Pro, API de Preferencias, modelo Marketplace (necesario para la comisión).
 2. Redirect URL: `https://manolommrr-star.github.io/AjedrezCtrl/mercado-pago/` (idéntica) y activar PKCE.
 3. Webhooks, modo productivo, evento Pagos: `https://heevarjoijuvmwxxcrgf.supabase.co/functions/v1/mercado-pago-webhook`.
 4. Guardar como secretos de Edge Functions en Supabase: `MP_CLIENT_ID`, `MP_CLIENT_SECRET` y `MP_WEBHOOK_SECRET`. Nunca en el repositorio.

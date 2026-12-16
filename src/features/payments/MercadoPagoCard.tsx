@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/core/supabase/client";
 import type { Tournament } from "@/core/types/supabase";
 import { Btn, Card, Sheet } from "@/features/dashboard/components/ui";
-import { startConnection } from "@/features/payments/mercado-pago";
+import { FEE_PERCENT, startConnection } from "@/features/payments/mercado-pago";
 
 interface Account {
   status: "active" | "reconnect";
@@ -106,7 +106,7 @@ export function MercadoPagoCard({
               ? account.label
               : account?.status === "reconnect"
                 ? "Mercado Pago dejó de autorizar la conexión. Mientras tanto los jugadores no pueden pagar en línea."
-                : "Conecta tu cuenta para que los jugadores paguen al comprar. El dinero llega directo a tu Mercado Pago."}
+                : "Conecta tu cuenta para que los jugadores paguen al comprar. El dinero llega a tu Mercado Pago."}
           </p>
         </div>
       </div>
@@ -137,6 +137,13 @@ export function MercadoPagoCard({
       {active && !tournament && (
         <p className="rounded-xl bg-[#F3F8EF] px-3.5 py-3 text-[13px] text-[#5C6B5F]">
           Cuando crees tu torneo podrás activar aquí el cobro en línea.
+        </p>
+      )}
+
+      {FEE_PERCENT > 0 && account !== undefined && (
+        <p className="text-[13px] leading-relaxed text-[#5C6B5F]">
+          Por cada boleto pagado en línea se te descuenta la comisión de Mercado Pago y{" "}
+          <strong className="text-[#2F3D32]">{FEE_PERCENT}% de AjedrezCtrl</strong>. El jugador paga el precio publicado.
         </p>
       )}
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import test from 'node:test';
 import { needsOnlinePayment } from '../src/features/payments/mercado-pago';
+import { marketplaceFee, platformFeePercent } from '../supabase/functions/_shared/marketplace';
 import { decryptToken, encryptToken, validSignature } from '../supabase/functions/_shared/mercado-pago';
 
 const sign = (secret: string, manifest: string) => createHmac('sha256', secret).update(manifest).digest('hex');
@@ -35,4 +36,16 @@ test('a ticket needs online payment only while it is pending in an online tourna
   assert.equal(needsOnlinePayment(pending, { online_payment: false }), false);
   assert.equal(needsOnlinePayment({ ...pending, payment_status: 'Pagado' }, { online_payment: true }), false);
   assert.equal(needsOnlinePayment({ ...pending, attendance_status: 'Retirado' }, { online_payment: true }), false);
+});
+
+test('the platform keeps 5% of each ticket, rounded to cents', () => {
+  assert.equal(platformFeePercent(), 5);
+  assert.deepEqual(marketplaceFee(450), { marketplace_fee: 22.5 });
+  assert.deepEqual(marketplaceFee(450.5), { marketplace_fee: 22.53 });
+  assert.deepEqual(marketplaceFee(0.05), {});
+});
+
+test('with the fee off the organizer gets the whole charge', () => {
+  assert.deepEqual(marketplaceFee(450, { enabled: false, feePercent: 5 }), {});
+  assert.deepEqual(marketplaceFee(450, { enabled: true, feePercent: 0 }), {});
 });

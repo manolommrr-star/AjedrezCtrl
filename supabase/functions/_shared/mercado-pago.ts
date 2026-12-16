@@ -1,11 +1,12 @@
 /**
- * Mercado Pago para AjedrezCtrl (modelo marketplace, Checkout Pro).
+ * Mercado Pago para AjedrezCtrl (Checkout Pro).
  * Cada organizador autoriza su cuenta (OAuth) y los cobros entran directo a
- * ella. Todo lo de aquí corre en el servidor: los tokens nunca salen.
+ * ella, menos la comisión de la plataforma (ver marketplace.ts). Todo lo de aquí corre en el servidor: los tokens nunca salen.
  *
  * Solo usa APIs web estándar (fetch, WebCrypto) para poder probarse en Node.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { marketplaceFee } from "./marketplace.ts";
 
 const API = "https://api.mercadopago.com";
 const DAY = 86_400_000;
@@ -315,6 +316,7 @@ export async function createCheckout(
               unit_price: Number(p.amount),
             },
           ],
+          ...marketplaceFee(Number(p.amount)),
           payer: { email: p.email },
           external_reference: p.id,
           notification_url: `${cfg.functionsUrl}/mercado-pago-webhook?pago=${p.id}&source_news=webhooks`,
