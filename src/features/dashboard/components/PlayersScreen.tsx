@@ -3,6 +3,7 @@
 import {
   ChevronRight,
   MessageCircle,
+  Pencil,
   Phone,
   Search,
   SlidersHorizontal,
@@ -17,9 +18,11 @@ import {
   DEFAULT_REGISTRATION_FILTERS,
   calculateAge,
   filterRegistrations,
+  isActiveRegistration,
   sortRegistrations,
 } from "@/features/registrations/lib/table-utils";
 import { formatPhone } from "@/features/registrations/lib/player-id";
+import { EditPlayerSheet, type UpdatePlayerFn } from "@/features/dashboard/components/EditPlayerSheet";
 import { ExportPanel } from "@/features/dashboard/components/ExportPanel";
 import { ATTENDANCE_LABEL, Btn, Card, Segmented, Sheet, formatMoney, initials, labelClass } from "@/features/dashboard/components/ui";
 
@@ -30,18 +33,20 @@ const ATTENDANCE: Registration["attendance_status"][] = ["Presente", "Pendiente"
 type View = "list" | "export";
 
 /**
- * Administración: consulta de jugadores (lista, ficha y filtros) y exportación
+ * Administración: jugadores (lista, ficha, filtros y corrección de datos) y exportación
  * de la lista filtrada. La asistencia y el cobro en la entrada se manejan en Asistencia.
  */
 export function PlayersScreen({
   tournament,
   registrations,
   loading,
+  onUpdate,
   onCreateTournament,
 }: {
   tournament: Tournament | null;
   registrations: Registration[];
   loading: boolean;
+  onUpdate: UpdatePlayerFn;
   onCreateTournament: () => void;
 }) {
   const [search, setSearch] = useState("");
@@ -53,6 +58,7 @@ export function PlayersScreen({
   const [visible, setVisible] = useState(PAGE);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [editing, setEditing] = useState<Registration | null>(null);
   const [qr, setQr] = useState<{ id: number; url: string } | null>(null);
 
   const selected = registrations.find((r) => r.id === selectedId) ?? null;
@@ -264,7 +270,11 @@ export function PlayersScreen({
                     </span>
                     <span
                       className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        pendingPay ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[#E6F2DE] text-[#2A6B2E]"
+                        pendingPay
+                          ? "bg-[#FEF3C7] text-[#92400E]"
+                          : isActiveRegistration(r)
+                            ? "bg-[#E6F2DE] text-[#2A6B2E]"
+                            : "bg-[#EAF2E4] text-[#5C6B5F]"
                       }`}
                     >
                       {pendingPay ? "Por pagar" : r.payment_status}
@@ -288,9 +298,16 @@ export function PlayersScreen({
 
       {/* ----------------------------- ficha ----------------------------- */}
       <Sheet
-        open={Boolean(selected)}
+        open={Boolean(selected) && !editing}
         onClose={() => setSelectedId(null)}
         title={selected?.full_name ?? ""}
+        footer={
+          selected && (
+            <Btn size="lg" full icon={<Pencil className="h-5 w-5" />} onClick={() => setEditing(selected)}>
+              Editar datos
+            </Btn>
+          )
+        }
       >
         {selected && (
           <div className="space-y-5">
@@ -363,6 +380,17 @@ export function PlayersScreen({
           </div>
         )}
       </Sheet>
+
+      {editing && (
+        <EditPlayerSheet
+          key={editing.id}
+          player={editing}
+          categories={categories}
+          eventDate={tournament.date}
+          onUpdate={onUpdate}
+          onClose={() => setEditing(null)}
+        />
+      )}
 
       {/* ------------------------ filtros y descargas ------------------------ */}
       <Sheet

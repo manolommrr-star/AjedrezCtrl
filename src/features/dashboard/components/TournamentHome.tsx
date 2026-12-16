@@ -25,6 +25,7 @@ import QRCode from "qrcode";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { absoluteUrl, tournamentPath } from "@/core/lib/routes";
 import type { Registration, Tournament } from "@/core/types/supabase";
+import { isActiveRegistration } from "@/features/registrations/lib/table-utils";
 import { useExportHooks } from "@/features/registrations/hooks/UseExportHooks";
 import {
   ActionBar,
@@ -344,9 +345,10 @@ export function PublishedHome({
   const stats = useMemo(() => {
     const categories = tournament.categories ?? [];
     const total = categories.reduce((a, c) => a + (c.spots_total || 0), 0);
-    const sold = registrations.length || categories.reduce((a, c) => a + (c.spots_taken || 0), 0);
+    const active = registrations.filter(isActiveRegistration);
+    const sold = registrations.length ? active.length : categories.reduce((a, c) => a + (c.spots_taken || 0), 0);
     let arrived = 0;
-    for (const r of registrations) if (r.attendance_status === "Presente") arrived += 1;
+    for (const r of active) if (r.attendance_status === "Presente") arrived += 1;
     return { total, sold, arrived };
   }, [tournament.categories, registrations]);
 

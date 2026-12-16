@@ -17,14 +17,18 @@ import {
   Users,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import QRCode from "qrcode";
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
-  type FormEvent,
   type ReactNode,
+  type SubmitEvent,
 } from "react";
+import { formValue } from "@/core/lib/form";
+import { ageFitsCategory, isActiveRegistration } from "@/features/registrations/lib/table-utils";
 import { formatTicketCode, ticketQrPayload } from "@/features/qr-checkin/lib/qr-validation";
 import { renderTicketImage } from "@/features/tournaments/lib/ticket-image";
 import {
@@ -126,7 +130,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [otpEmail, setOtpEmail] = useState("");
-  const [otpCode, setOtpCode] = useState("");
+  const otpInput = useRef<HTMLInputElement>(null);
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpError, setOtpError] = useState("");
   const [resendIn, setResendIn] = useState(0);
@@ -283,10 +287,14 @@ export function TournamentPublicView({ slug }: { slug: string }) {
     setStep(authEmail ? "details" : "email");
   };
 
-  const sendCode = async () => {
+  const clearCode = () => {
+    if (otpInput.current) otpInput.current.value = "";
+  };
+
+  const sendCode = async (email: string) => {
     setOtpLoading(true);
     setOtpError("");
-    const { error: err } = await sendBuyerEmailCode(otpEmail, window.location.href.split("#")[0]);
+    const { error: err } = await sendBuyerEmailCode(email, window.location.href.split("#")[0]);
     setOtpLoading(false);
     if (err) {
       setOtpError(
@@ -296,18 +304,24 @@ export function TournamentPublicView({ slug }: { slug: string }) {
       );
       return false;
     }
-    setOtpCode("");
+    clearCode();
     setResendIn(RESEND_SECONDS);
     return true;
   };
 
-  const handleSendCode = async (e: FormEvent) => {
+  const handleSendCode = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (await sendCode()) setStep("code");
+    const email = formValue(e.currentTarget, "buyer-email").trim();
+    setOtpEmail(email);
+    if (await sendCode(email)) setStep("code");
   };
 
   const verifyCode = async (code: string) => {
-    if (code.length < OTP_LENGTH || otpLoading) return;
+    if (otpLoading) return;
+    if (code.length < OTP_LENGTH) {
+      setOtpError(`El código tiene ${OTP_LENGTH} números.`);
+      return;
+    }
     setOtpLoading(true);
     setOtpError("");
     const { error: err } = await verifyBuyerEmailCode(otpEmail, code);
@@ -318,7 +332,6 @@ export function TournamentPublicView({ slug }: { slug: string }) {
     }
     const alreadyBought = await showTicketIfAlreadyBought();
     setOtpLoading(false);
-    setOtpCode("");
     if (!alreadyBought) setStep(selectedCategory ? "details" : "category");
   };
 
@@ -326,7 +339,6 @@ export function TournamentPublicView({ slug }: { slug: string }) {
     await signOutBuyer();
     setMyTickets([]);
     setActiveTicket(null);
-    setOtpCode("");
     setOtpError("");
     setStep(selectedCategory ? "email" : "category");
   };
@@ -336,22 +348,38 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   const playerAge = curpCheck.ok && tournament ? ageOn(curpCheck.birthDate, tournament.date) : null;
   const phoneComplete = phoneDigits(buyerPhone).length > 0 && isValidPhone(buyerPhone);
 
-  const handleRegister = async (e: FormEvent) => {
+  const wrongAge =
+    playerAge !== null && selectedCategory !== null && !ageFitsCategory(playerAge, selectedCategory);
+
+  const handleRegister = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!tournament || !selectedCategory) return;
-    if (!buyerName.trim()) {
+    // Se leen del formulario (no del estado) para respetar el autocompletado.
+    const form = e.currentTarget;
+    const name = formValue(form, "player-name").trim();
+    const phone = phoneDigits(formValue(form, "player-phone"));
+    const city = formValue(form, "player-city").trim();
+    const club = formValue(form, "player-club").trim();
+    const curp = checkCurp(formValue(form, "player-curp"));
+    setBuyerName(name);
+    setBuyerPhone(formatPhone(phone));
+    if (!name) {
       setRegisterError("Escribe el nombre del jugador.");
       return;
     }
-    if (!curpCheck.ok) {
+    if (!curp.ok) {
       setRegisterError(
-        curpCheck.reason === "incomplete"
+        curp.reason === "incomplete"
           ? "La CURP debe tener 18 caracteres."
           : "La CURP no es válida. Revísala letra por letra."
       );
       return;
     }
-    if (!isValidPhone(buyerPhone)) {
+    if (!ageFitsCategory(ageOn(curp.birthDate, tournament.date), selectedCategory)) {
+      setRegisterError(`La edad del jugador no corresponde a la categoría ${selectedCategory.name}. Elige otra categoría.`);
+      return;
+    }
+    if (!isValidPhone(phone)) {
       setRegisterError("Escribe un celular de 10 dígitos.");
       return;
     }
@@ -363,13 +391,13 @@ export function TournamentPublicView({ slug }: { slug: string }) {
         {
           tournament_id: tournament.id,
           category_id: selectedCategory.id,
-          full_name: buyerName.trim(),
+          full_name: name,
           email: authEmail ?? "",
-          curp: curpCheck.curp,
-          date_of_birth: curpCheck.birthDate,
-          phone: phoneDigits(buyerPhone),
-          city: buyerCity.trim() || undefined,
-          club: buyerClub.trim() || undefined,
+          curp: curp.curp,
+          date_of_birth: curp.birthDate,
+          phone,
+          city: city || undefined,
+          club: club || undefined,
         },
         buyerDb
       );
@@ -669,6 +697,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                 <Mail className="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-[#7F9384]" />
                 <input
                   id="buyer-email"
+                  name="buyer-email"
                   type="email"
                   inputMode="email"
                   autoComplete="email"
@@ -678,13 +707,13 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                   enterKeyHint="send"
                   required
                   autoFocus
-                  value={otpEmail}
-                  onChange={(e) => setOtpEmail(e.target.value)}
+                  defaultValue={otpEmail}
                   placeholder="tucorreo@ejemplo.com"
                   className={`${inputClass} pl-12`}
                 />
               </div>
               <ErrorText message={otpError} />
+              <PrivacyNote />
             </form>
           </section>
         )}
@@ -701,7 +730,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
               id="code-form"
               onSubmit={(e) => {
                 e.preventDefault();
-                void verifyCode(otpCode);
+                void verifyCode(formValue(e.currentTarget, "otp").replace(/\D/g, ""));
               }}
               className="mt-3"
             >
@@ -710,6 +739,8 @@ export function TournamentPublicView({ slug }: { slug: string }) {
               </label>
               <input
                 id="otp"
+                name="otp"
+                ref={otpInput}
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
@@ -717,10 +748,9 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                 pattern="[0-9]*"
                 maxLength={OTP_LENGTH}
                 autoFocus
-                value={otpCode}
                 onChange={(e) => {
                   const code = e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH);
-                  setOtpCode(code);
+                  if (e.target.value !== code) e.target.value = code;
                   if (code.length === OTP_LENGTH) void verifyCode(code);
                 }}
                 placeholder="••••••"
@@ -743,7 +773,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
               <button
                 type="button"
                 disabled={resendIn > 0 || otpLoading}
-                onClick={() => void sendCode()}
+                onClick={() => void sendCode(otpEmail)}
                 className="min-h-11 font-semibold text-[#4F7F2A] disabled:text-[#7F9384]"
               >
                 {resendIn > 0 ? `Reenviar en ${resendIn}s` : "Reenviar código"}
@@ -790,13 +820,14 @@ export function TournamentPublicView({ slug }: { slug: string }) {
               <Field id="player-name" label="Nombre completo del jugador">
                 <input
                   id="player-name"
+                  name="player-name"
                   type="text"
                   autoComplete="name"
                   autoCapitalize="words"
                   enterKeyHint="next"
                   required
                   autoFocus
-                  value={buyerName}
+                  defaultValue={buyerName}
                   onChange={(e) => setBuyerName(e.target.value)}
                   className={inputClass}
                 />
@@ -807,12 +838,12 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                 label="CURP"
                 aside={
                   curpCheck.ok && playerAge !== null
-                    ? `${playerAge} años el día del torneo`
+                    ? `${playerAge} años el día del torneo${wrongAge ? " · no entra en esta categoría" : ""}`
                     : curpComplete
                       ? "CURP no válida"
                       : undefined
                 }
-                asideTone={curpComplete && !curpCheck.ok ? "error" : "ok"}
+                asideTone={(curpComplete && !curpCheck.ok) || wrongAge ? "error" : "ok"}
                 link={
                   !buyerCurp
                     ? { href: "https://www.gob.mx/curp/", label: "¿No la sabes? Consúltala" }
@@ -821,6 +852,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
               >
                 <input
                   id="player-curp"
+                  name="player-curp"
                   type="text"
                   autoCapitalize="characters"
                   autoCorrect="off"
@@ -830,8 +862,12 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                   maxLength={CURP_LENGTH}
                   placeholder="18 letras y números"
                   required
-                  value={buyerCurp}
-                  onChange={(e) => setBuyerCurp(normalizeCurp(e.target.value))}
+                  defaultValue={buyerCurp}
+                  onChange={(e) => {
+                    const value = normalizeCurp(e.target.value);
+                    if (e.target.value !== value) e.target.value = value;
+                    setBuyerCurp(value);
+                  }}
                   aria-invalid={curpComplete && !curpCheck.ok}
                   className={`${inputClass} font-mono tracking-wider uppercase ${
                     curpComplete && !curpCheck.ok ? "border-[#DC2626]" : ""
@@ -846,14 +882,19 @@ export function TournamentPublicView({ slug }: { slug: string }) {
               >
                 <input
                   id="player-phone"
+                  name="player-phone"
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel-national"
                   enterKeyHint="done"
                   placeholder="10 dígitos"
                   required
-                  value={buyerPhone}
-                  onChange={(e) => setBuyerPhone(formatPhone(e.target.value))}
+                  defaultValue={buyerPhone}
+                  onChange={(e) => {
+                    const value = formatPhone(e.target.value);
+                    if (e.target.value !== value) e.target.value = value;
+                    setBuyerPhone(value);
+                  }}
                   className={inputClass}
                 />
               </Field>
@@ -871,11 +912,12 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                   <Field id="player-city" label="Ciudad">
                     <input
                       id="player-city"
+                      name="player-city"
                       type="text"
                       autoComplete="address-level2"
                       autoCapitalize="words"
                       enterKeyHint="next"
-                      value={buyerCity}
+                      defaultValue={buyerCity}
                       onChange={(e) => setBuyerCity(e.target.value)}
                       className={inputClass}
                     />
@@ -883,10 +925,11 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                   <Field id="player-club" label="Club">
                     <input
                       id="player-club"
+                      name="player-club"
                       type="text"
                       autoCapitalize="words"
                       enterKeyHint="done"
-                      value={buyerClub}
+                      defaultValue={buyerClub}
                       onChange={(e) => setBuyerClub(e.target.value)}
                       className={inputClass}
                     />
@@ -895,6 +938,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
               )}
 
               <ErrorText message={registerError} />
+              <PrivacyNote />
             </form>
           </section>
         )}
@@ -906,9 +950,20 @@ export function TournamentPublicView({ slug }: { slug: string }) {
               <div className="shrink-0 px-5 pt-4 pb-3 text-center">
                 <p className="inline-flex items-center gap-1.5 rounded-full bg-[#81B64C]/20 px-3 py-1 text-[11px] font-bold tracking-wide text-[#A8D97C] uppercase">
                   <Check className="h-3.5 w-3.5" />
-                  {ticketIsExisting ? "Ya tienes tu boleto" : "Boleto confirmado"}
+                  {!isActiveRegistration(activeTicket)
+                    ? activeTicket.payment_status === "Reembolsado"
+                      ? "Boleto reembolsado"
+                      : "Boleto cancelado"
+                    : ticketIsExisting
+                      ? "Ya tienes tu boleto"
+                      : "Boleto confirmado"}
                 </p>
-                {ticketIsExisting && (
+                {!isActiveRegistration(activeTicket) && (
+                  <p role="status" className="mt-1.5 text-[13px] leading-snug font-semibold text-[#E7C77A]">
+                    Este boleto ya no es válido para entrar. Si es un error, habla con el organizador.
+                  </p>
+                )}
+                {ticketIsExisting && isActiveRegistration(activeTicket) && (
                   <p role="status" className="mt-1.5 text-[12px] leading-snug text-[#E7C77A]">
                     Solo hay un boleto por correo en cada torneo. Este es el tuyo.
                   </p>
@@ -956,12 +1011,12 @@ export function TournamentPublicView({ slug }: { slug: string }) {
       {/* --------------------------- bottom action --------------------------- */}
       <BottomBar>
         {step === "email" && (
-          <PrimaryButton form="email-form" disabled={otpLoading || !otpEmail || !authReady}>
+          <PrimaryButton form="email-form" disabled={otpLoading || !authReady}>
             {otpLoading ? "Enviando…" : "Enviarme el código"}
           </PrimaryButton>
         )}
         {step === "code" && (
-          <PrimaryButton form="code-form" disabled={otpLoading || otpCode.length < OTP_LENGTH}>
+          <PrimaryButton form="code-form" disabled={otpLoading}>
             {otpLoading ? "Verificando…" : "Confirmar código"}
           </PrimaryButton>
         )}
@@ -1062,6 +1117,22 @@ function BrandMark() {
       </div>
       <p className="text-sm font-bold tracking-tight text-white">AjedrezCtrl</p>
     </div>
+  );
+}
+
+function PrivacyNote() {
+  return (
+    <p className="pt-2 text-[12px] leading-snug text-[#5C6B5F]">
+      Consulta cómo usamos tus datos en el{" "}
+      <Link
+        href="/privacidad/"
+        target="_blank"
+        className="font-semibold text-[#4F7F2A] underline underline-offset-2"
+      >
+        aviso de privacidad
+      </Link>
+      .
+    </p>
   );
 }
 

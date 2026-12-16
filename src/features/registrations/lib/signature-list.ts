@@ -1,4 +1,5 @@
 import type { Registration, Tournament } from "@/core/types/supabase";
+import { isActiveRegistration } from "@/features/registrations/lib/table-utils";
 import { formatTicketCode } from "@/features/qr-checkin/lib/qr-validation";
 
 const esc = (v: unknown) =>
@@ -11,7 +12,7 @@ const money = (n: number) =>
 export function buildSignatureListHtml(tournament: Tournament, registrations: Registration[]): string {
   const categoryName = (r: Registration) =>
     r.category?.name ?? tournament.categories?.find((c) => c.id === r.category_id)?.name ?? "General";
-  const active = registrations.filter((r) => r.attendance_status !== "Retirado");
+  const active = registrations.filter(isActiveRegistration);
   const groups = new Map<string, Registration[]>();
   for (const r of active) {
     const k = categoryName(r);

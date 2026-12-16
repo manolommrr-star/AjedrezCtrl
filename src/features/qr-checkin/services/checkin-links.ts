@@ -60,6 +60,7 @@ export interface ScannerCheckInResponse {
     | "withdrawn"
     | "unpaid"
     | "expired"
+    | "refunded"
     | "not_found"
     | "other_tournament"
     | "invalid_format"
@@ -107,6 +108,8 @@ export function scannerResultFromDb(raw: string, res: ScannerCheckInResponse | n
       return { ...base, status: "unpaid", title: "No ha pagado", message: "Este boleto no está pagado. Que lo pague antes de entrar.", registration, category };
     case "expired":
       return { ...base, status: "expired", title: "Boleto vencido", message: "No se pagó a tiempo y el lugar se liberó.", registration, category };
+    case "refunded":
+      return { ...base, status: "refunded", title: "Boleto reembolsado", message: "Se devolvió el dinero: este boleto ya no es válido.", registration, category };
     case "already_used":
       return { ...base, status: "already_used", title: "YaUsado", message: "Este boleto ya había entrado.", registration, category };
     case "withdrawn":

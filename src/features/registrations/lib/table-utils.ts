@@ -39,6 +39,23 @@ export function calculateAge(
   return age >= 0 ? age : null;
 }
 
+/** Boleto vigente: ocupa lugar y puede entrar (ni retirado ni reembolsado). */
+export function isActiveRegistration(
+  r: Pick<Registration, 'attendance_status' | 'payment_status'>
+): boolean {
+  return r.attendance_status !== 'Retirado' && r.payment_status !== 'Reembolsado';
+}
+
+/** La edad cumplida el día del torneo entra en los límites de la categoría. */
+export function ageFitsCategory(
+  age: number,
+  category: { min_age?: number | null; max_age?: number | null }
+): boolean {
+  if (category.max_age != null && age > category.max_age) return false;
+  if (category.min_age != null && age < category.min_age) return false;
+  return true;
+}
+
 /**
  * Evaluates whether a registration's date_of_birth matches the selected age bucket.
  */

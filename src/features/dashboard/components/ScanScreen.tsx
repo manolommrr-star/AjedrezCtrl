@@ -16,6 +16,8 @@ function describe(result: QRValidationResult) {
       return { title: "No ha pagado", tone: "bad" as const, Icon: XCircle };
     case "expired":
       return { title: "Boleto vencido", tone: "bad" as const, Icon: XCircle };
+    case "refunded":
+      return { title: "Boleto reembolsado", tone: "bad" as const, Icon: XCircle };
     case "capacity_exhausted":
       return { title: "Sin cupo en la categoría", tone: "bad" as const, Icon: XCircle };
     case "not_found":
@@ -195,7 +197,7 @@ export function ScanScreen({
                         en la entrada
                       </p>
                     )}
-                    {(lastResult.status === "unpaid" || lastResult.status === "expired") && (
+                    {(lastResult.status === "unpaid" || lastResult.status === "expired" || lastResult.status === "refunded") && (
                       <p className="text-sm font-semibold">{lastResult.message}</p>
                     )}
                     {lastResult.status === "already_used" && lastResult.registration.checked_in_at && (

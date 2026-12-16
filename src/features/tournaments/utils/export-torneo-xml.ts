@@ -1,3 +1,4 @@
+import { isActiveRegistration } from "@/features/registrations/lib/table-utils";
 import type { Registration, Tournament, TournamentRound } from "@/core/types/supabase";
 
 export interface SwissManagerXmlOptions {
@@ -75,7 +76,7 @@ export function generateSwissManagerXml(
   options: SwissManagerXmlOptions = {}
 ): string {
   const federation = options.federation ?? "MEX";
-  const sorted = sortRegistrations(registrations);
+  const sorted = sortRegistrations(registrations.filter(isActiveRegistration));
 
   const playerLines = sorted.map((r, index) => {
     const { firstname, lastname } = splitName(r.full_name || "Anónimo");

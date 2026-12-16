@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronRight, History } from "lucide-react";
+import { isActiveRegistration } from "@/features/registrations/lib/table-utils";
 import { useEffect, useMemo, useState } from "react";
 import type { Registration, Tournament } from "@/core/types/supabase";
 import { getPastTournaments, getTournamentRegistrations } from "@/features/tournaments/services/tournaments-store";
@@ -39,11 +40,13 @@ export function PastTournaments({ userId }: { userId: string }) {
     if (!loaded) return null;
     let arrived = 0;
     let paid = 0;
+    let sold = 0;
     for (const r of loaded) {
+      if (isActiveRegistration(r)) sold += 1;
       if (r.attendance_status === "Presente") arrived += 1;
       if (r.payment_status === "Pagado") paid += Number(r.payment_amount ?? 0);
     }
-    return { sold: loaded.length, arrived, paid };
+    return { sold, arrived, paid };
   }, [loaded]);
 
   if (!list || list.length === 0) return null;

@@ -259,6 +259,7 @@ function SellerDashboardContent() {
         tournament={activeTournament}
         registrations={registrations}
         loading={registrationsLoading || dataLoading}
+        onUpdate={updateRegistrationItem}
         onCreateTournament={() => navigate("torneos")}
       />
     );

@@ -730,8 +730,12 @@ export async function updateRegistration(id: number, updates: Partial<Registrati
     .from("registrations"))
     .update(updates as unknown as Partial<RegistrationRow>)
     .eq("id", id)
-    .select()
-    .single();
+    .select("*, category:tournament_categories(id, tournament_id, name, description, age_filter, min_age, max_age, price_mxn, spots_total, spots_taken, is_active)")
+    .single<RegistrationRow>();
+
+  if (error?.code === "23505") {
+    return { data: null, error: { message: "Otro jugador con esa CURP ya tiene boleto en esta categoría." } };
+  }
 
   return { data: data ? transformRegistration(data) : null, error };
 }

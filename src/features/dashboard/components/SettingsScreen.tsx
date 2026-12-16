@@ -4,6 +4,7 @@ import { BarChart3, CreditCard, ExternalLink, LogOut, Mail, ShieldCheck } from "
 import { useMemo, useState } from "react";
 import { absoluteUrl, tournamentPath } from "@/core/lib/routes";
 import type { Registration, Tournament } from "@/core/types/supabase";
+import { isActiveRegistration } from "@/features/registrations/lib/table-utils";
 import { Btn, Card, Progress, SectionTitle, formatMoney, initials } from "@/features/dashboard/components/ui";
 
 const DAYS = 14;
@@ -101,15 +102,17 @@ function Metrics({ tournament, registrations }: { tournament: Tournament; regist
     let paid = 0;
     let owed = 0;
     let arrived = 0;
+    let sold = 0;
     const byCat = new Map<number, number>();
     for (const r of registrations) {
       const amount = Number(r.payment_amount ?? 0);
       if (r.payment_status === "Pagado") paid += amount;
-      else if (r.payment_status === "Pendiente") owed += amount;
+      if (!isActiveRegistration(r)) continue;
+      sold += 1;
+      if (r.payment_status === "Pendiente") owed += amount;
       if (r.attendance_status === "Presente") arrived += 1;
       byCat.set(r.category_id, (byCat.get(r.category_id) ?? 0) + 1);
     }
-    const sold = registrations.length;
     return {
       sold,
       capacity,
@@ -118,7 +121,7 @@ function Metrics({ tournament, registrations }: { tournament: Tournament; regist
       arrived,
       arrivedPct: sold ? Math.round((arrived / sold) * 100) : 0,
       occupancy: capacity ? Math.round((sold / capacity) * 100) : 0,
-      categories: categories.map((c) => ({ ...c, sold: byCat.get(c.id) ?? c.spots_taken ?? 0 })),
+      categories: categories.map((c) => ({ ...c, sold: byCat.get(c.id) ?? 0 })),
     };
   }, [tournament.categories, registrations]);
 

@@ -141,13 +141,4 @@ export function authErrorMessage(err: { message?: string; status?: number } | nu
   return msg || "Algo salió mal. Inténtalo de nuevo.";
 }
 
-/**
- * Lee un campo directo del formulario al enviarlo. Los campos de acceso no
- * guardan su valor en estado: algunos gestores de contraseñas los rellenan sin
- * avisar a React, y un campo controlado los vería vacíos y borraría el valor.
- */
-export function formValue(form: HTMLFormElement, name: string): string {
-  return String(new FormData(form).get(name) ?? "");
-}
-
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

@@ -11,7 +11,7 @@ Panel para organizar torneos de ajedrez desde el celular: crear el torneo, vende
 - **Asistencia:** enlace de escáner QR para el staff y control de llegada.
 - **Ajustes:** métricas de venta y Mercado Pago.
 
-Páginas públicas: compra de boletos en `/torneos/?t=<slug>` y escáner del staff en `/escanear/#<token>`.
+Páginas públicas: compra de boletos en `/torneos/?t=<slug>` y escáner del staff en `/escanear/#<token>`. El aviso de privacidad (`/privacidad/`) es un texto provisional.
 
 ## Tecnología
 
@@ -32,3 +32,7 @@ Cada push a `main` ejecuta `.github/workflows/deploy.yml`: corre las pruebas, co
 ## Base de datos
 
 Los cambios de esquema van como migraciones en `supabase/migrations/` y se aplican con la CLI de Supabase (`supabase db push`).
+
+## Respaldos
+
+`npm run backup` guarda una copia restaurable de la base en `backups/` (fuera de git) y conserva las últimas 30. Necesita la sesión de la CLI (`npx supabase login`). El archivo tiene datos personales: no lo compartas. Para restaurar, sigue las instrucciones del inicio de `scripts/backup.mjs`.

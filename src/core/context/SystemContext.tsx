@@ -179,14 +179,14 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
   }, [user, registrations]);
 
   const refreshRegistrations = useCallback(
-    async (tournamentId?: number) => {
+    async (tournamentId?: number, silent = false) => {
       const targetId = tournamentId ?? activeTournament?.id;
       if (!targetId || !user) {
         setRegistrations([]);
         return;
       }
 
-      setRegistrationsLoading(true);
+      if (!silent) setRegistrationsLoading(true);
       try {
         const res = await getTournamentRegistrations(targetId);
         if (res.error) {
@@ -247,6 +247,18 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!activeTournament?.id) return;
     const supabase = createClient();
+    const id = activeTournament.id;
+    let timer: number | undefined;
+    // Junta ráfagas (varios escaneos seguidos) y no muestra el esqueleto de carga.
+    const refreshSoon = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void refreshRegistrations(id, true), 400);
+    };
+    // Al volver a la pestaña pudo haber cambios mientras el celular dormía.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshSoon();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     const channel = supabase
       .channel(`tournament-regs-${activeTournament.id}`)
       .on(
@@ -257,13 +269,13 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
           table: "registrations",
           filter: `tournament_id=eq.${activeTournament.id}`,
         },
-        () => {
-          void refreshRegistrations(activeTournament.id);
-        }
+        refreshSoon
       )
       .subscribe();
 
     return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
       void supabase.removeChannel(channel);
     };
   }, [activeTournament?.id, refreshRegistrations]);

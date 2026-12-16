@@ -4,7 +4,7 @@ import { Check, ClipboardCheck, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Registration, Tournament } from "@/core/types/supabase";
 import { formatTicketCode } from "@/features/qr-checkin/lib/qr-validation";
-import { filterRegistrations, DEFAULT_REGISTRATION_FILTERS, sortRegistrations } from "@/features/registrations/lib/table-utils";
+import { filterRegistrations, DEFAULT_REGISTRATION_FILTERS, isActiveRegistration, sortRegistrations } from "@/features/registrations/lib/table-utils";
 import { StaffScannerLink } from "@/features/dashboard/components/StaffScannerLink";
 import {
   ATTENDANCE_LABEL,
@@ -55,7 +55,7 @@ export function AttendanceScreen({
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
 
-  const active = useMemo(() => registrations.filter((r) => r.attendance_status !== "Retirado"), [registrations]);
+  const active = useMemo(() => registrations.filter(isActiveRegistration), [registrations]);
   const counts = useMemo(() => {
     let arrived = 0;
     let owedAtDoor = 0;
@@ -72,7 +72,7 @@ export function AttendanceScreen({
       quick === "arrived"
         ? base.filter((r) => r.attendance_status === "Presente")
         : quick === "waiting"
-          ? base.filter((r) => r.attendance_status !== "Presente" && r.attendance_status !== "Retirado")
+          ? base.filter((r) => r.attendance_status !== "Presente" && isActiveRegistration(r))
           : base;
     return quick === "arrived"
       ? [...byQuick].sort((a, b) => (b.checked_in_at ?? "").localeCompare(a.checked_in_at ?? ""))

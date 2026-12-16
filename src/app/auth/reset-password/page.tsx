@@ -4,8 +4,9 @@ import { KeyRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type SubmitEvent } from "react";
+import { formValue } from "@/core/lib/form";
 import { createClient } from "@/core/supabase/client";
-import { AuthAlert, AuthLayout, PasswordField, authErrorMessage, authLinkClass, formValue } from "@/features/auth/AuthLayout";
+import { AuthAlert, AuthLayout, PasswordField, authErrorMessage, authLinkClass } from "@/features/auth/AuthLayout";
 import { Btn } from "@/features/dashboard/components/ui";
 
 const MIN_PASSWORD = 6;

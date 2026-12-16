@@ -300,6 +300,7 @@ export type QRValidationStatus =
   | 'capacity_exhausted'
   | 'unpaid'
   | 'expired'
+  | 'refunded'
   | 'not_found'
   | 'invalid_format'
   | 'error';
