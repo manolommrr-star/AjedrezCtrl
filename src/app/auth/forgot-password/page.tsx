@@ -2,9 +2,9 @@
 
 import { MailCheck, Send } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { resetPassword } from "@/core/supabase/session";
-import { AuthAlert, AuthField, AuthLayout, EMAIL_RE, authErrorMessage } from "@/features/auth/AuthLayout";
+import { AuthAlert, AuthField, AuthLayout, EMAIL_RE, authErrorMessage, formValue } from "@/features/auth/AuthLayout";
 import { Btn } from "@/features/dashboard/components/ui";
 
 export default function ForgotPasswordPage() {
@@ -13,20 +13,22 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const value = formValue(e.currentTarget, "email").trim();
     setError("");
-    if (!EMAIL_RE.test(email.trim())) {
+    if (!EMAIL_RE.test(value)) {
       setError("Escribe un correo válido.");
       return;
     }
     setLoading(true);
-    const { error: err } = await resetPassword(email.trim());
+    const { error: err } = await resetPassword(value);
     setLoading(false);
     if (err) {
       setError(authErrorMessage(err));
       return;
     }
+    setEmail(value);
     setSent(true);
   };
 
@@ -38,7 +40,7 @@ export default function ForgotPasswordPage() {
             <MailCheck className="h-8 w-8" />
           </span>
           <p className="mt-5 text-[15px] leading-relaxed text-[#2F3D32]">
-            Si <strong>{email.trim()}</strong> tiene cuenta, te llegará un enlace para crear una contraseña nueva. Puede
+            Si <strong>{email}</strong> tiene cuenta, te llegará un enlace para crear una contraseña nueva. Puede
             tardar unos minutos; revisa también spam.
           </p>
           <Link
@@ -77,8 +79,7 @@ export default function ForgotPasswordPage() {
           spellCheck={false}
           autoFocus
           placeholder="tu@correo.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          defaultValue={email}
         />
         <Btn type="submit" variant="primary" size="lg" full loading={loading} icon={<Send className="h-5 w-5" />}>
           Enviar enlace

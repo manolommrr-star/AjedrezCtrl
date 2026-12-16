@@ -3,22 +3,22 @@
 import { KeyRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { createClient } from "@/core/supabase/client";
-import { AuthAlert, AuthLayout, PasswordField, authErrorMessage, authLinkClass } from "@/features/auth/AuthLayout";
+import { AuthAlert, AuthLayout, PasswordField, authErrorMessage, authLinkClass, formValue } from "@/features/auth/AuthLayout";
 import { Btn } from "@/features/dashboard/components/ui";
 
 const MIN_PASSWORD = 6;
 
 export default function ResetPasswordPage() {
   const router = useRouter();
-  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const password = formValue(e.currentTarget, "password");
     setError("");
     if (password.length < MIN_PASSWORD) {
       setError(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`);
@@ -46,7 +46,7 @@ export default function ResetPasswordPage() {
         </Link>
       }
     >
-      <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
+      <form method="post" onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
         {error && <AuthAlert tone="error">{error}</AuthAlert>}
         {done && <AuthAlert tone="success">Listo, contraseña actualizada. Entrando a tu panel…</AuthAlert>}
         <PasswordField
@@ -55,8 +55,6 @@ export default function ResetPasswordPage() {
           autoComplete="new-password"
           autoFocus
           hint={`Mínimo ${MIN_PASSWORD} caracteres.`}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
         />
         <Btn
           type="submit"

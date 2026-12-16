@@ -3,7 +3,7 @@
 import { LogIn } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useState, type SubmitEvent } from "react";
 import { signIn } from "@/core/supabase/session";
 import {
   AuthAlert,
@@ -12,24 +12,25 @@ import {
   EMAIL_RE,
   PasswordField,
   authErrorMessage,
+  formValue,
 } from "@/features/auth/AuthLayout";
 import { Btn } from "@/features/dashboard/components/ui";
 
 function LoginPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const message = searchParams.get("message");
   const errorParam = searchParams.get("error");
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const email = formValue(e.currentTarget, "email").trim();
+    const password = formValue(e.currentTarget, "password");
     setError("");
-    if (!EMAIL_RE.test(email.trim())) {
+    if (!EMAIL_RE.test(email)) {
       setError("Escribe un correo válido.");
       return;
     }
@@ -38,7 +39,7 @@ function LoginPageContent() {
       return;
     }
     setLoading(true);
-    const { error: err } = await signIn(email.trim(), password);
+    const { error: err } = await signIn(email, password);
     if (err) {
       setError(authErrorMessage(err));
       setLoading(false);
@@ -53,7 +54,7 @@ function LoginPageContent() {
       title="Inicia sesión"
       subtitle="Entra a tu panel para administrar tu torneo."
     >
-      <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
+      <form method="post" onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
         {message && <AuthAlert tone="success">{message}</AuthAlert>}
         {errorParam && !error && <AuthAlert tone="error">{authErrorMessage({ message: errorParam })}</AuthAlert>}
         {error && <AuthAlert tone="error">{error}</AuthAlert>}
@@ -63,19 +64,15 @@ function LoginPageContent() {
           label="Correo"
           type="email"
           inputMode="email"
-          autoComplete="email"
+          autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
           placeholder="tu@correo.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
         />
         <PasswordField
           id="password"
           label="Contraseña"
           autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
           action={
             <Link href="/auth/forgot-password" className="text-[13px] font-semibold text-[#2A6B2E]">
               ¿La olvidaste?
