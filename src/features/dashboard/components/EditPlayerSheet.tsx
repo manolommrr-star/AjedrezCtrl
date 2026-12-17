@@ -121,7 +121,7 @@ export function EditPlayerSheet({
       <form id="edit-player" onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
         <div>
           <label htmlFor="edit-name" className={labelClass}>Nombre completo</label>
-          <input id="edit-name" name="edit-name" autoComplete="off" autoCapitalize="words" defaultValue={player.full_name} className={inputClass} />
+          <input id="edit-name" name="edit-name" maxLength={120} autoComplete="off" autoCapitalize="words" defaultValue={player.full_name} className={inputClass} />
         </div>
 
         <div>
@@ -180,11 +180,11 @@ export function EditPlayerSheet({
         <div className="grid grid-cols-2 gap-2.5">
           <div>
             <label htmlFor="edit-city" className={labelClass}>Ciudad</label>
-            <input id="edit-city" name="edit-city" autoComplete="off" autoCapitalize="words" defaultValue={player.city ?? ""} className={inputClass} />
+            <input id="edit-city" name="edit-city" maxLength={80} autoComplete="off" autoCapitalize="words" defaultValue={player.city ?? ""} className={inputClass} />
           </div>
           <div>
             <label htmlFor="edit-club" className={labelClass}>Club</label>
-            <input id="edit-club" name="edit-club" autoComplete="off" autoCapitalize="words" defaultValue={player.club ?? ""} className={inputClass} />
+            <input id="edit-club" name="edit-club" maxLength={80} autoComplete="off" autoCapitalize="words" defaultValue={player.club ?? ""} className={inputClass} />
           </div>
         </div>
 

@@ -30,12 +30,19 @@ export const payRegistration = (client: SupabaseClient, registrationId: number) 
 export const checkPayment = (client: SupabaseClient, registrationId: number) =>
   call<{ status: Registration["payment_status"] | null }>(client, { action: "check", registration_id: registrationId });
 
-/** Boleto que se paga en línea y todavía no está pagado: aún no sirve para entrar. */
+/** El organizador pide revisar un cobro de su torneo. */
+export const reviewPayment = (client: SupabaseClient, paymentId: string) =>
+  call<{ ok: true }>(client, { action: "review", payment_id: paymentId });
+
+/**
+ * Boleto apartado en línea que todavía no está pagado: aún no sirve para entrar.
+ * Sin apartado se paga en la entrada, aunque después se active el cobro en línea.
+ */
 export function needsOnlinePayment(
-  r: Pick<Registration, "payment_status" | "attendance_status">,
+  r: Pick<Registration, "payment_status" | "attendance_status" | "hold_expires_at">,
   t: Pick<Tournament, "online_payment">
 ): boolean {
-  return Boolean(t.online_payment) && r.payment_status === "Pendiente" && r.attendance_status !== "Retirado";
+  return Boolean(t.online_payment) && Boolean(r.hold_expires_at) && r.payment_status === "Pendiente" && r.attendance_status !== "Retirado";
 }
 
 /** El pago lo registró Mercado Pago (no el organizador a mano). */

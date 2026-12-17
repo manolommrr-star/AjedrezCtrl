@@ -1,9 +1,11 @@
 /**
- * Acciones de Mercado Pago que pide la app (siempre con sesión iniciada):
+ * Acciones de Mercado Pago que pide la app (con sesión iniciada, salvo sweep):
  *   start  → dirección para autorizar la cuenta del organizador
  *   finish → termina la conexión con el código que devolvió Mercado Pago
  *   pay    → página de pago de un boleto del comprador
  *   check  → confirma el pago al volver de Mercado Pago
+ *   review → el organizador revisa un cobro de su torneo
+ *   sweep  → tarea programada: revisa los cobros que se quedaron sin aviso
  */
 import { adminClient } from "../_shared/db.ts";
 import {
@@ -12,7 +14,9 @@ import {
   createCheckout,
   finishConnection,
   readConfig,
+  reviewAsOrganizer,
   startConnection,
+  sweepPayments,
 } from "../_shared/mercado-pago.ts";
 
 const headers = {
@@ -28,13 +32,17 @@ Deno.serve(async (req) => {
 
   try {
     const db = adminClient();
+    const body = await req.json().catch(() => ({}));
+    if (body?.action === "sweep") {
+      await sweepPayments(db, readConfig((name) => Deno.env.get(name)));
+      return json({ ok: true });
+    }
     const jwt = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
     const { data: auth } = await db.auth.getUser(jwt);
     if (!auth.user) return json({ error: "Tu sesión venció. Entra otra vez." }, 401);
 
     const cfg = readConfig((name) => Deno.env.get(name));
-    const body = await req.json().catch(() => ({}));
-    switch (body.action) {
+    switch (body?.action) {
       case "start":
         return json(await startConnection(db, cfg, auth.user.id));
       case "finish":
@@ -43,6 +51,8 @@ Deno.serve(async (req) => {
         return json(await createCheckout(db, cfg, auth.user.id, body.registration_id));
       case "check":
         return json(await checkRegistration(db, cfg, auth.user.id, body.registration_id));
+      case "review":
+        return json(await reviewAsOrganizer(db, cfg, auth.user.id, body.payment_id));
       default:
         return json({ error: "Acción no válida." }, 400);
     }

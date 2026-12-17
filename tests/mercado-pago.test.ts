@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import test from 'node:test';
 import { needsOnlinePayment } from '../src/features/payments/mercado-pago';
+import { summarizePayments } from '../src/features/payments/payment-summary';
+import { escapeCsvCell } from '../src/features/registrations/lib/export-utils';
 import { marketplaceFee, platformFeePercent } from '../supabase/functions/_shared/marketplace';
 import { decryptToken, encryptToken, validSignature } from '../supabase/functions/_shared/mercado-pago';
 
@@ -31,7 +33,7 @@ test('seller tokens are encrypted and tied to the client secret', async () => {
 });
 
 test('a ticket needs online payment only while it is pending in an online tournament', () => {
-  const pending = { payment_status: 'Pendiente', attendance_status: 'Pendiente' } as const;
+  const pending = { payment_status: 'Pendiente', attendance_status: 'Pendiente', hold_expires_at: '2027-01-01T00:00:00Z' } as const;
   assert.equal(needsOnlinePayment(pending, { online_payment: true }), true);
   assert.equal(needsOnlinePayment(pending, { online_payment: false }), false);
   assert.equal(needsOnlinePayment({ ...pending, payment_status: 'Pagado' }, { online_payment: true }), false);
@@ -48,4 +50,36 @@ test('the platform keeps 5% of each ticket, rounded to cents', () => {
 test('with the fee off the organizer gets the whole charge', () => {
   assert.deepEqual(marketplaceFee(450, { enabled: false, feePercent: 5 }), {});
   assert.deepEqual(marketplaceFee(450, { enabled: true, feePercent: 0 }), {});
+});
+
+test('payment totals keep online, door and held tickets apart', () => {
+  const t = (payment_status: string, payment_amount: number, extra = {}) =>
+    ({ payment_status, payment_amount, payment_reference: null, attendance_status: 'Pendiente', hold_expires_at: null, ...extra }) as never;
+  assert.deepEqual(
+    summarizePayments(
+      [{ state: 'approved', amount: 450.1 }, { state: 'approved', amount: 450.2 }, { state: 'refunded', amount: 99 }, { state: 'waiting', amount: 99 }],
+      [
+        t('Pagado', 450.1, { payment_reference: 'MP-1' }),
+        t('Pagado', 300),
+        t('Pendiente', 200),
+        t('Pendiente', 100, { hold_expires_at: '2027-01-01T00:00:00Z' }),
+        t('Pendiente', 100, { attendance_status: 'Retirado' }),
+      ]
+    ),
+    { online: 900.3, door: 300, doorPending: 200 }
+  );
+});
+
+test('door tickets stay valid when online payment is turned on later', () => {
+  const base = { payment_status: 'Pendiente', attendance_status: 'Pendiente' } as const;
+  assert.equal(needsOnlinePayment({ ...base, hold_expires_at: null }, { online_payment: true }), false);
+  assert.equal(needsOnlinePayment({ ...base, hold_expires_at: '2027-01-01T00:00:00Z' }, { online_payment: true }), true);
+});
+
+test('CSV cells cannot run as formulas', () => {
+  assert.equal(escapeCsvCell('=1+1'), "'=1+1");
+  assert.equal(escapeCsvCell(' @SUM(A1)'), "' @SUM(A1)");
+  assert.equal(escapeCsvCell('-5'), "'-5");
+  assert.equal(escapeCsvCell(-5), '-5');
+  assert.equal(escapeCsvCell('Ana, López'), '"Ana, López"');
 });

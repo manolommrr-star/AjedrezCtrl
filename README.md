@@ -49,6 +49,18 @@ Configuración, una sola vez, en [Tus integraciones](https://www.mercadopago.com
 
 Las funciones se publican con `npx supabase functions deploy`. Si cambia el client secret, cada organizador debe volver a conectar su cuenta. Si cambia el dominio del sitio, definir también el secreto `SITE_URL`.
 
+Cada 5 minutos la base revisa los cobros que se quedaron sin aviso y libera los apartados vencidos (tareas de `pg_cron`). El estado de cada cobro está en Administración, pestaña Pagos.
+
+## Alta de un organizador
+
+El registro está cerrado. En el editor SQL de Supabase y en este orden:
+
+1. `select public.invite_organizer('correo@ejemplo.com', 'Nombre o club');`
+2. Authentication, Add user, con ese correo y una contraseña de 10 caracteres o más.
+3. `select public.invite_organizer('correo@ejemplo.com');` para activar el acceso.
+
+Si el paso 2 dice que el correo ya existe y no lo creaste tú, no sigas con el 3. Para quitar el acceso: `update public.organizers set is_active = false where email = 'correo@ejemplo.com';`
+
 ## Respaldos
 
 `npm run backup` guarda una copia restaurable de la base en `backups/` (fuera de git) y conserva las últimas 30. Necesita la sesión de la CLI (`npx supabase login`). El archivo tiene datos personales: no lo compartas. Para restaurar, sigue las instrucciones del inicio de `scripts/backup.mjs`.

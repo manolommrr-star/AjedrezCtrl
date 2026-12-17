@@ -24,16 +24,17 @@ import {
 import { formatPhone } from "@/features/registrations/lib/player-id";
 import { EditPlayerSheet, type UpdatePlayerFn } from "@/features/dashboard/components/EditPlayerSheet";
 import { ExportPanel } from "@/features/dashboard/components/ExportPanel";
+import { PaymentsPanel } from "@/features/payments/PaymentsPanel";
 import { ATTENDANCE_LABEL, Btn, Card, Segmented, Sheet, formatMoney, initials, labelClass } from "@/features/dashboard/components/ui";
 
 const PAGE = 40;
 type SortKey = "name" | "recent";
 const PAYMENT: Registration["payment_status"][] = ["Pagado", "Pendiente", "Exento", "Reembolsado"];
 const ATTENDANCE: Registration["attendance_status"][] = ["Presente", "Pendiente", "Ausente", "Retirado"];
-type View = "list" | "export";
+type View = "list" | "payments" | "export";
 
 /**
- * Administración: jugadores (lista, ficha, filtros y corrección de datos) y exportación
+ * Administración: jugadores (lista, ficha, filtros y corrección de datos), pagos y exportación
  * de la lista filtrada. La asistencia y el cobro en la entrada se manejan en Asistencia.
  */
 export function PlayersScreen({
@@ -127,11 +128,12 @@ export function PlayersScreen({
 
   return (
     <div>
-      <div role="tablist" aria-label="Administración" className="mb-3 grid grid-cols-2 gap-1.5 rounded-2xl bg-white p-1.5 ring-1 ring-[#DCE8D4]">
+      <div role="tablist" aria-label="Administración" className="mb-3 grid grid-cols-3 gap-1.5 rounded-2xl bg-white p-1.5 ring-1 ring-[#DCE8D4]">
         {(
           [
             ["list", `Jugadores · ${registrations.length}`],
-            ["export", "Exportar lista"],
+            ["payments", "Pagos"],
+            ["export", "Exportar"],
           ] as [View, string][]
         ).map(([key, label]) => (
           <button
@@ -150,7 +152,7 @@ export function PlayersScreen({
       </div>
 
       {/* Buscador + filtros rápidos (fijos al desplazarse) */}
-      <div className="sticky top-[var(--dash-header,64px)] z-10 -mx-4 bg-[#F3F8EF]/95 px-4 pt-1 pb-3 backdrop-blur">
+      {view !== "payments" && <div className="sticky top-[var(--dash-header,64px)] z-10 -mx-4 bg-[#F3F8EF]/95 px-4 pt-1 pb-3 backdrop-blur">
         <div className="flex gap-2">
           <label className="relative min-w-0 flex-1">
             <span className="sr-only">Buscar jugador</span>
@@ -209,9 +211,11 @@ export function PlayersScreen({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
-      {view === "export" ? (
+      {view === "payments" ? (
+        <PaymentsPanel tournament={tournament} registrations={registrations} />
+      ) : view === "export" ? (
         <div className="space-y-3">
           <Card className="space-y-1.5">
             <p className="text-[15px] font-bold">

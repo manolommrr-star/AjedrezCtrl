@@ -123,7 +123,7 @@ export function MercadoPagoCard({
           <span className="min-w-0 flex-1">
             <span className="block text-[15px] font-bold">Cobrar los boletos en línea</span>
             <span className="block text-[13px] leading-snug text-[#5C6B5F]">
-              {on ? "El boleto se activa al pagarse. El lugar se aparta 30 minutos." : "Ahora se apartan sin cobro y se paga en la entrada."}
+              {on ? "El boleto se activa al pagarse. Los que ya se apartaron para pagar en la entrada siguen igual." : "Ahora se apartan sin cobro y se paga en la entrada."}
             </span>
           </span>
           <span

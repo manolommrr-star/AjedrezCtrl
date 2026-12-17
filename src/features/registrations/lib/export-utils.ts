@@ -32,8 +32,10 @@ export function buildExportFilename(
   return `${sanitizeFileSlug(baseName)}-${yyyy}-${mm}-${dd}.${extension}`;
 }
 
-function escapeCsvCell(value: unknown, delimiter = ','): string {
-  const str = String(value ?? '');
+export function escapeCsvCell(value: unknown, delimiter = ','): string {
+  let str = String(value ?? '');
+  // Excel y Sheets ejecutan como fórmula lo que empieza así: el apóstrofo lo deja como texto.
+  if (typeof value === 'string' && /^[\s]*[=+\-@]|^[\t\r\n]/.test(str)) str = `'${str}`;
   if (
     str.includes(delimiter) ||
     str.includes('"') ||

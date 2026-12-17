@@ -131,7 +131,7 @@ export function authErrorMessage(err: { message?: string; status?: number } | nu
   if (m.includes("already registered") || m.includes("already been registered"))
     return "Ya existe una cuenta con este correo. Inicia sesión.";
   if (m.includes("password should be at least") || m.includes("weak password"))
-    return "La contraseña debe tener al menos 6 caracteres.";
+    return "La contraseña debe tener al menos 10 caracteres.";
   if (m.includes("should be different")) return "La nueva contraseña debe ser distinta a la anterior.";
   if (m.includes("auth session missing") || m.includes("could not authenticate"))
     return "El enlace ya no es válido o venció. Pide uno nuevo.";

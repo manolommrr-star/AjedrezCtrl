@@ -901,6 +901,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                   enterKeyHint="next"
                   required
                   autoFocus
+                  maxLength={120}
                   defaultValue={buyerName}
                   onChange={(e) => setBuyerName(e.target.value)}
                   className={inputClass}
@@ -991,6 +992,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                       autoComplete="address-level2"
                       autoCapitalize="words"
                       enterKeyHint="next"
+                      maxLength={80}
                       defaultValue={buyerCity}
                       onChange={(e) => setBuyerCity(e.target.value)}
                       className={inputClass}
@@ -1003,6 +1005,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                       type="text"
                       autoCapitalize="words"
                       enterKeyHint="done"
+                      maxLength={80}
                       defaultValue={buyerClub}
                       onChange={(e) => setBuyerClub(e.target.value)}
                       className={inputClass}

@@ -9,7 +9,7 @@ import { createClient } from "@/core/supabase/client";
 import { AuthAlert, AuthLayout, PasswordField, authErrorMessage, authLinkClass } from "@/features/auth/AuthLayout";
 import { Btn } from "@/features/dashboard/components/ui";
 
-const MIN_PASSWORD = 6;
+const MIN_PASSWORD = 10; // igual que auth.minimum_password_length
 
 export default function ResetPasswordPage() {
   const router = useRouter();

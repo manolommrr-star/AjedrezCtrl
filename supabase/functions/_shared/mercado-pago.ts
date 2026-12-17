@@ -1,7 +1,8 @@
 /**
  * Mercado Pago para AjedrezCtrl (Checkout Pro).
  * Cada organizador autoriza su cuenta (OAuth) y los cobros entran directo a
- * ella, menos la comisión de la plataforma (ver marketplace.ts). Todo lo de aquí corre en el servidor: los tokens nunca salen.
+ * ella, menos la comisión de la plataforma (ver marketplace.ts). Todo lo de aquí
+ * corre en el servidor: los tokens nunca salen.
  *
  * Solo usa APIs web estándar (fetch, WebCrypto) para poder probarse en Node.
  */
@@ -380,6 +381,54 @@ async function settle(db: SupabaseClient, token: string, paymentId: string, pay:
   return result;
 }
 
+/** Pregunta a Mercado Pago por los pagos de un cobro y los aplica. */
+async function reviewCharge(db: SupabaseClient, cfg: Config, charge: { id: string; owner_id: string }): Promise<void> {
+  await asSeller(db, cfg, charge.owner_id, async (token) => {
+    const found = await mp<{ results: MpPayment[] }>(
+      `/v1/payments/search?external_reference=${charge.id}&sort=date_created&criteria=desc`,
+      { token }
+    );
+    for (const pay of found.results ?? []) await settle(db, token, charge.id, pay);
+  });
+}
+
+/**
+ * Revisión periódica por si se perdió un aviso o falló una devolución. La base
+ * decide qué cobros tocan, así que llamarla de más no hace nada.
+ */
+export async function sweepPayments(db: SupabaseClient, cfg: Config): Promise<void> {
+  const charges = check(await db.rpc("payments_to_review", {})) as { id: string; owner_id: string }[];
+  for (const charge of charges ?? []) {
+    try {
+      await reviewCharge(db, cfg, charge);
+    } catch (e) {
+      console.error(`No se pudo revisar el cobro ${charge.id}`, e);
+    }
+  }
+}
+
+/** El organizador pide revisar un cobro de su torneo desde el panel. */
+export async function reviewAsOrganizer(
+  db: SupabaseClient,
+  cfg: Config,
+  userId: string,
+  paymentId: unknown
+): Promise<{ ok: true }> {
+  if (typeof paymentId !== "string" || !UUID.test(paymentId)) throw new UserError("Pago no válido.");
+  const charge = check(
+    await db.from("payments").select("id, owner_id").eq("id", paymentId).eq("owner_id", userId).maybeSingle()
+  );
+  if (!charge) throw new UserError("Pago no válido.");
+  try {
+    await reviewCharge(db, cfg, charge);
+  } catch (e) {
+    console.error(e);
+    throw new UserError("Mercado Pago no respondió o rechazó la devolución. Revisa tu saldo e inténtalo otra vez.");
+  }
+  check(await db.from("payments").update({ checked_at: new Date().toISOString() }).eq("id", paymentId));
+  return { ok: true };
+}
+
 /** Al volver de pagar: pregunta a Mercado Pago por si el aviso no ha llegado. */
 export async function checkRegistration(
   db: SupabaseClient,
@@ -411,15 +460,7 @@ export async function checkRegistration(
       .order("created_at", { ascending: false })
       .limit(3)
   );
-  for (const p of open ?? []) {
-    await asSeller(db, cfg, p.owner_id, async (token) => {
-      const found = await mp<{ results: MpPayment[] }>(
-        `/v1/payments/search?external_reference=${p.id}&sort=date_created&criteria=desc`,
-        { token }
-      );
-      for (const pay of found.results ?? []) await settle(db, token, p.id, pay);
-    });
-  }
+  for (const p of open ?? []) await reviewCharge(db, cfg, p);
   return { status: await read() };
 }
 
