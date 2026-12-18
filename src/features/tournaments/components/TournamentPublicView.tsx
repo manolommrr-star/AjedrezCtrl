@@ -49,6 +49,7 @@ import {
   order,
   spotsLeft,
 } from "@/features/tournaments/components/purchase-ui";
+import { primeSound, soundReady, stopSound } from "@/features/tournaments/lib/crowning-sound";
 import { renderTicketImage } from "@/features/tournaments/lib/ticket-image";
 import {
   createRegistration,
@@ -57,6 +58,7 @@ import {
 } from "@/features/tournaments/services/tournaments-store";
 import {
   createBuyerClient,
+  enterWithoutCode,
   sendBuyerEmailCode,
   signOutBuyer,
   verifyBuyerEmailCode,
@@ -192,9 +194,12 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   const [ticketsChecked, setTicketsChecked] = useState(false);
   const [returnDone, setReturnDone] = useState(false);
   /** Coronación del boleto recién obtenido; al saltarla, el QR ya sale descubierto. */
-  const [promotion, setPromotion] = useState<"off" | "playing" | "done">("off");
+  const [promotion, setPromotion] = useState<"off" | "checking" | "ready" | "playing" | "done">("off");
   const celebrate = useCallback(() => {
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) setPromotion("playing");
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setPromotion("checking");
+      void soundReady().then((ready) => setPromotion((p) => (p === "checking" ? (ready ? "playing" : "ready") : p)));
+    }
     // Al recargar, el boleto ya no se celebra otra vez.
     const url = new URL(window.location.href);
     if (!url.searchParams.has("pago")) return;
@@ -440,9 +445,28 @@ export function TournamentPublicView({ slug }: { slug: string }) {
       setOtpError("Código incorrecto o vencido. Revísalo o pide uno nuevo.");
       return;
     }
+    await continueVerified();
+  };
+
+  const continueVerified = async () => {
     const alreadyBought = await showTicketIfAlreadyBought();
     setOtpLoading(false);
     if (!alreadyBought) go(selectedCategory ? "details" : "category");
+  };
+
+  const handleSkipCode = async (form: HTMLFormElement | null) => {
+    if (!form?.reportValidity()) return;
+    const email = formValue(form, "buyer-email").trim();
+    setOtpEmail(email);
+    setOtpLoading(true);
+    setOtpError("");
+    const message = await enterWithoutCode(email);
+    if (message) {
+      setOtpLoading(false);
+      setOtpError(message);
+      return;
+    }
+    await continueVerified();
   };
 
   const handleChangeEmail = async () => {
@@ -468,6 +492,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   const handleRegister = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!tournament || !selectedCategory) return;
+    primeSound(); // Este toque es el que permite que la coronación suene.
     // Se leen del formulario (no del estado) para respetar el autocompletado.
     const form = e.currentTarget;
     const name = formValue(form, "player-name").trim();
@@ -621,7 +646,10 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   useEffect(() => {
     if (!finalOpen) return;
     if (!window.history.state?.boleto) window.history.pushState({ ...window.history.state, boleto: true }, "");
-    const onBack = () => go("category");
+    const onBack = () => {
+      stopSound();
+      go("category");
+    };
     window.addEventListener("popstate", onBack);
     return () => window.removeEventListener("popstate", onBack);
   }, [finalOpen, go]);
@@ -633,8 +661,9 @@ export function TournamentPublicView({ slug }: { slug: string }) {
 
   if (finalTicket && tournament) {
     const atDoor = finalTicket.payment_status === "Pendiente" ? Number(finalTicket.payment_amount ?? 0) : 0;
+    const held = promotion === "checking" || promotion === "ready";
     return (
-      <>
+      <div className={held ? "promo-hold" : undefined}>
         <FinalTicket
           badge={ticketIsExisting ? "Ya tienes tu boleto" : "Boleto confirmado"}
           tournament={tournament.name}
@@ -649,8 +678,15 @@ export function TournamentPublicView({ slug }: { slug: string }) {
           error={saveError}
           onSave={() => void saveTicketImage()}
         />
-        {promotion === "playing" && <Promotion onDone={endPromotion} onSkip={() => setPromotion("off")} />}
-      </>
+        {promotion !== "off" && promotion !== "done" && (
+          <Promotion
+            stage={promotion}
+            onStart={() => setPromotion("playing")}
+            onDone={endPromotion}
+            onSkip={() => setPromotion("off")}
+          />
+        )}
+      </div>
     );
   }
 
@@ -902,6 +938,17 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                   />
                 </div>
                 <ErrorText message={otpError} />
+                {/* Comparado aquí mismo (no con IS_TEST_SITE) para que la compilación real lo elimine. */}
+                {process.env.NEXT_PUBLIC_ENTORNO === "pruebas" && (
+                  <button
+                    type="button"
+                    onClick={(e) => void handleSkipCode(e.currentTarget.form)}
+                    disabled={otpLoading || !authReady}
+                    className="mt-3 inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-full bg-[#FEF3C7] px-5 text-[15px] font-bold text-[#92400E] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Entrar sin código (solo pruebas)
+                  </button>
+                )}
                 <PrivacyNote />
               </form>
             </section>

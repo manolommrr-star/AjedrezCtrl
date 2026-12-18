@@ -1,5 +1,6 @@
 import { Check, Download } from "lucide-react";
-import { useEffect, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
+import { playCrowning, primeSound, stopSound } from "@/features/tournaments/lib/crowning-sound";
 import { Pawn, Queen } from "./chess-pieces";
 import { BoardCover, PrimaryButton, display } from "./purchase-ui";
 
@@ -21,47 +22,96 @@ export function ReturnWait() {
 /**
  * El peón llega a la última fila, la cámara se acerca, se corona y la pantalla
  * atraviesa a la dama hasta el boleto, que ya está debajo. Un toque la salta.
+ *
+ * `ready`: espera en el primer cuadro a que la persona toque el botón, porque sin
+ * ese toque el navegador no deja sonar nada.
  */
-export function Promotion({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
+export function Promotion({
+  stage,
+  onStart,
+  onDone,
+  onSkip,
+}: {
+  stage: "checking" | "ready" | "playing";
+  onStart: () => void;
+  onDone: () => void;
+  onSkip: () => void;
+}) {
+  const scene = useRef<HTMLDivElement>(null);
+  const playing = stage === "playing";
+
   useEffect(() => {
+    if (!playing) return;
+    let cancelled = false;
     const timer = window.setTimeout(onDone, PROMOTION_LIMIT_MS);
-    return () => window.clearTimeout(timer);
-  }, [onDone]);
+    const animation = scene.current?.getAnimations()[0];
+    void animation?.ready
+      .then(() => {
+        if (!cancelled) void playCrowning(animation);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [playing, onDone]);
+
+  const start = () => {
+    primeSound();
+    onStart();
+  };
+  const skip = () => {
+    stopSound();
+    onSkip();
+  };
 
   return (
-    <div
-      aria-hidden="true"
-      onClick={onSkip}
-      onAnimationEnd={(e) => e.target === e.currentTarget && onDone()}
-      className="promo fixed inset-0 z-40 cursor-pointer overflow-hidden bg-[#1F4A24]"
-    >
-      <div className="promo-camera absolute top-1/2 left-1/2">
-        <span className="promo-board absolute" />
-        <span className="absolute -top-9 -left-9 grid h-[72px] w-[72px] place-items-center bg-[#81B64C]/25 text-[#A8D97C]">
-          <Queen className="promo-ghost h-9 w-9" />
-        </span>
-        <span className="promo-ring absolute -top-[26px] -left-[26px] h-[52px] w-[52px] rounded-full border-4 border-[#A8D97C]" />
-        {Array.from({ length: 18 }, (_, i) => (
-          <span
-            key={i}
-            style={{ "--a": `${i * 20}deg`, "--d": i % 2 ? "-72px" : "-52px" } as CSSProperties}
-            className={`promo-spark absolute -top-[5px] -left-[5px] h-2.5 w-2.5 rounded-[2px] ${
-              ["bg-[#81B64C]", "bg-white", "bg-[#A8D97C]"][i % 3]
-            }`}
-          />
-        ))}
-        <span className="promo-hop absolute -top-[26px] -left-[26px] block h-[52px] w-[52px]">
-          <span className="promo-body absolute inset-0 rounded-full bg-[#A8D97C] shadow-[0_4px_0_#14210C66]">
-            <span className="promo-pawn absolute inset-0 grid place-items-center text-[#1F4A24]">
-              <Pawn className="h-8 w-8" />
-            </span>
-            <span className="promo-queen absolute inset-0 grid place-items-center text-[#14210C]">
-              <Queen className="h-9 w-9" />
+    <>
+      <div
+        ref={scene}
+        aria-hidden="true"
+        onClick={playing ? skip : stage === "ready" ? start : undefined}
+        onAnimationEnd={(e) => e.target === e.currentTarget && onDone()}
+        className="promo fixed inset-0 z-40 cursor-pointer overflow-hidden bg-[#1F4A24]"
+      >
+        <div className="promo-camera absolute top-1/2 left-1/2">
+          <span className="promo-board absolute" />
+          <span className="absolute -top-9 -left-9 grid h-[72px] w-[72px] place-items-center bg-[#81B64C]/25 text-[#A8D97C]">
+            <Queen className="promo-ghost h-9 w-9" />
+          </span>
+          <span className="promo-ring absolute -top-[26px] -left-[26px] h-[52px] w-[52px] rounded-full border-4 border-[#A8D97C]" />
+          {Array.from({ length: 18 }, (_, i) => (
+            <span
+              key={i}
+              style={{ "--a": `${i * 20}deg`, "--d": i % 2 ? "-72px" : "-52px" } as CSSProperties}
+              className={`promo-spark absolute -top-[5px] -left-[5px] h-2.5 w-2.5 rounded-[2px] ${
+                ["bg-[#81B64C]", "bg-white", "bg-[#A8D97C]"][i % 3]
+              }`}
+            />
+          ))}
+          <span className="promo-hop absolute -top-[26px] -left-[26px] block h-[52px] w-[52px]">
+            <span className="promo-body absolute inset-0 rounded-full bg-[#A8D97C] shadow-[0_4px_0_#14210C66]">
+              <span className="promo-pawn absolute inset-0 grid place-items-center text-[#1F4A24]">
+                <Pawn className="h-8 w-8" />
+              </span>
+              <span className="promo-queen absolute inset-0 grid place-items-center text-[#14210C]">
+                <Queen className="h-9 w-9" />
+              </span>
             </span>
           </span>
-        </span>
+        </div>
       </div>
-    </div>
+      {stage === "ready" && (
+        <div className="ready-prompt rise pointer-events-none fixed inset-0 z-50 flex flex-col items-center justify-end px-5 pt-7 pb-[max(env(safe-area-inset-bottom),28px)] text-center text-white">
+          <p role="status" className={`${display} mb-4 text-[28px] leading-tight font-extrabold`}>
+            ¡Pago confirmado!
+          </p>
+          <div className="pointer-events-auto w-full max-w-sm">
+            <PrimaryButton onClick={start}>Ver mi boleto</PrimaryButton>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

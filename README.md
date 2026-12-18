@@ -56,6 +56,7 @@ Cada 5 minutos la base revisa los cobros que se quedaron sin aviso y libera los 
 Cada push a `main` publica también `/AjedrezCtrl/pruebas/`, con el mismo código, otro proyecto de Supabase (`cqzvioarychkrlvrdlud`) y otra aplicación de Mercado Pago, creada desde una cuenta de prueba. Ahí solo se usan cuentas de prueba: Mercado Pago no permite mezclarlas con cuentas reales.
 
 - Las migraciones y las funciones se aplican a los dos proyectos: `npx supabase db push --remote=cqzvioarychkrlvrdlud` y `npx supabase functions deploy --remote=cqzvioarychkrlvrdlud`.
+- Al comprar, "Entrar sin código" salta la verificación del correo. Usa la función `entrar-sin-codigo`, que `config.jsonc` solo instala en este proyecto y que se niega a funcionar en otro. No abre cuentas de organizador ni correos verificados que ya tengan boletos.
 - Secretos propios: los tres de Mercado Pago, `SITE_URL` y `ENTORNO=pruebas`.
 - La tarea `revisar-cobros` de `pg_cron` se reprogramó para llamar a la función de ese proyecto. Si se crea otra vez desde las migraciones, hay que repetirlo.
 

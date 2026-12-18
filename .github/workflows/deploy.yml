@@ -34,6 +34,8 @@ jobs:
         env:
           # El sitio se sirve en https://<usuario>.github.io/<repositorio>/
           NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
+          # Definida para que lo exclusivo de pruebas ni siquiera viaje en el sitio real.
+          NEXT_PUBLIC_ENTORNO: real
       - name: Compilar sitio de pruebas
         if: env.PRUEBAS_SUPABASE_URL != ''
         run: |

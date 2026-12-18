@@ -5,13 +5,16 @@
   // A string used to distinguish different Supabase projects on the same host. Defaults to the
   // working directory name when running `supabase init`.
   "project_id": "AjedrezCtrl",
-  // Proyecto del sitio de pruebas: solo cambia sus direcciones.
+  // Proyecto del sitio de pruebas: cambia sus direcciones y permite entrar sin código.
   "remotes": {
     "pruebas": {
       "project_id": "cqzvioarychkrlvrdlud",
       "auth": {
         "site_url": "https://manolommrr-star.github.io/AjedrezCtrl/pruebas/",
         "additional_redirect_urls": ["https://manolommrr-star.github.io/AjedrezCtrl/pruebas/**"]
+      },
+      "functions": {
+        "entrar-sin-codigo": { "enabled": true }
       }
     }
   },
@@ -478,6 +481,12 @@
     "mercado-pago-webhook": {
       "verify_jwt": false,
       "import_map": "./functions/mercado-pago-webhook/deno.json"
+    },
+    // Solo se instala en el proyecto de pruebas (ver `remotes`); además se niega a funcionar en otro.
+    "entrar-sin-codigo": {
+      "enabled": false,
+      "verify_jwt": false,
+      "import_map": "./functions/entrar-sin-codigo/deno.json"
     }
   },
 

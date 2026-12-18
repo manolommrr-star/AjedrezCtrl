@@ -1,4 +1,4 @@
-import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
+import { FunctionsHttpError, createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 import { IS_TEST_SITE } from "@/core/lib/routes";
 
 /**
@@ -60,6 +60,21 @@ export async function verifyBuyerEmailCode(email: string, token: string) {
     token: token.trim(),
     type: "email",
   });
+}
+
+/**
+ * Solo en el sitio de pruebas: entra sin esperar el correo. La función existe
+ * únicamente en ese proyecto de Supabase. Devuelve el mensaje de error, o null.
+ */
+export async function enterWithoutCode(email: string): Promise<string | null> {
+  const failed = "No se pudo entrar sin código. Inténtalo otra vez.";
+  const { data, error } = await createBuyerClient().functions.invoke("entrar-sin-codigo", { body: { email } });
+  if (error) {
+    const detail = error instanceof FunctionsHttpError ? await error.context.json().catch(() => null) : null;
+    return detail?.error ?? failed;
+  }
+  const { error: otpError } = await verifyBuyerEmailCode(email, data.code);
+  return otpError ? failed : null;
 }
 
 export async function signOutBuyer() {
