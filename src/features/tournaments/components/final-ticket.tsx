@@ -76,29 +76,31 @@ export function Promotion({
       >
         <div className="promo-camera absolute top-1/2 left-1/2">
           <span className="promo-board absolute" />
-          <span className="absolute -top-9 -left-9 grid h-[72px] w-[72px] place-items-center bg-[#81B64C]/25 text-[#A8D97C]">
-            <Queen className="promo-ghost h-9 w-9" />
-          </span>
-          <span className="promo-ring absolute -top-[26px] -left-[26px] h-[52px] w-[52px] rounded-full border-4 border-[#A8D97C]" />
-          {Array.from({ length: 18 }, (_, i) => (
-            <span
-              key={i}
-              style={{ "--a": `${i * 20}deg`, "--d": i % 2 ? "-72px" : "-52px" } as CSSProperties}
-              className={`promo-spark absolute -top-[5px] -left-[5px] h-2.5 w-2.5 rounded-[2px] ${
-                ["bg-[#81B64C]", "bg-white", "bg-[#A8D97C]"][i % 3]
-              }`}
-            />
-          ))}
-          <span className="promo-hop absolute -top-[26px] -left-[26px] block h-[52px] w-[52px]">
-            <span className="promo-body absolute inset-0 rounded-full bg-[#A8D97C] shadow-[0_4px_0_#14210C66]">
-              <span className="promo-pawn absolute inset-0 grid place-items-center text-[#1F4A24]">
-                <Pawn className="h-8 w-8" />
-              </span>
-              <span className="promo-queen absolute inset-0 grid place-items-center text-[#14210C]">
-                <Queen className="h-9 w-9" />
+          <span className="absolute -top-9 -left-9 h-[72px] w-[72px] bg-[#81B64C]/25" />
+          {/* Dibujado a 4× y reducido, para que el acercamiento no lo amplíe y se vea nítido. */}
+          <div className="absolute [transform:scale(0.25)]">
+            <Queen className="promo-ghost absolute -top-[72px] -left-[72px] h-36 w-36 text-[#A8D97C]" />
+            <span className="promo-ring absolute -top-[104px] -left-[104px] h-[208px] w-[208px] rounded-full border-16 border-[#A8D97C]" />
+            {Array.from({ length: 18 }, (_, i) => (
+              <span
+                key={i}
+                style={{ "--a": `${i * 20}deg`, "--d": i % 2 ? "-288px" : "-208px" } as CSSProperties}
+                className={`promo-spark absolute -top-5 -left-5 h-10 w-10 rounded-lg ${
+                  ["bg-[#81B64C]", "bg-white", "bg-[#A8D97C]"][i % 3]
+                }`}
+              />
+            ))}
+            <span className="promo-hop absolute -top-[104px] -left-[104px] block h-[208px] w-[208px]">
+              <span className="promo-body absolute inset-0 rounded-full bg-[#A8D97C] shadow-[0_16px_0_#14210C66]">
+                <span className="promo-pawn absolute inset-0 grid place-items-center text-[#1F4A24]">
+                  <Pawn className="h-32 w-32" />
+                </span>
+                <span className="promo-queen absolute inset-0 grid place-items-center text-[#14210C]">
+                  <Queen className="h-36 w-36" />
+                </span>
               </span>
             </span>
-          </span>
+          </div>
         </div>
       </div>
       {stage === "ready" && (
@@ -147,12 +149,13 @@ export function FinalTicket({
   return (
     <main className="purchase final-ticket bg-[#F3F8EF] text-center text-white">
       <div className="final-info ticket-top flex min-w-0 flex-col items-center justify-center bg-[#1F4A24] px-6 pt-6 pb-5">
-        <p className="inline-flex items-center gap-1.5 rounded-full bg-[#81B64C] px-3.5 py-1.5 text-[13px] font-bold text-[#14210C]">
+        <p className="final-badge inline-flex items-center gap-1.5 rounded-full bg-[#81B64C] px-3.5 py-1.5 text-[13px] font-bold text-[#14210C]">
           <Check className="h-4 w-4" strokeWidth={3} />
           {badge}
         </p>
         <h1
-          className={`${display} mt-3 line-clamp-3 max-w-md ${player.length > 32 ? "text-[21px]" : "text-[28px]"} leading-tight font-extrabold text-balance break-words`}
+          data-long={player.length > 32 || undefined}
+          className={`${display} final-name mt-3 line-clamp-3 max-w-md leading-tight font-extrabold text-balance break-words`}
         >
           {player}
         </h1>
@@ -179,9 +182,9 @@ export function FinalTicket({
             )}
           </div>
         </div>
-        <p className="mt-3 font-mono text-lg font-bold tracking-widest">{code}</p>
+        <p className="final-code mt-3 font-mono text-lg font-bold tracking-widest">{code}</p>
         {doorPayment && (
-          <p className="mt-2 rounded-full bg-[#FEF3C7] px-4 py-1.5 text-sm font-bold text-[#92400E]">{doorPayment}</p>
+          <p className="final-door mt-2 rounded-full bg-[#FEF3C7] px-4 py-1.5 text-sm font-bold text-[#92400E]">{doorPayment}</p>
         )}
       </div>
 

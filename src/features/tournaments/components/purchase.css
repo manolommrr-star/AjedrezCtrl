@@ -69,12 +69,23 @@
   display: grid;
   grid-template: auto minmax(0, min(470px, 100vw + 50px)) auto / minmax(0, 420px);
   place-content: center;
-  height: 100dvh;
+  /* Fijo en vez de 100dvh: mide lo visible también en navegadores viejos. */
+  position: fixed;
+  inset: 0;
   overflow: hidden;
   padding: max(env(safe-area-inset-top), 16px) 16px max(env(safe-area-inset-bottom), 20px);
 }
 .final-info {
   border-radius: 32px 32px 0 0;
+}
+.final-info > * {
+  flex-shrink: 0;
+}
+.final-name {
+  font-size: 28px;
+}
+.final-name[data-long] {
+  font-size: 21px;
 }
 .final-qr {
   /* Se enciman 1px para que no se vea una línea entre las dos mitades. */
@@ -92,6 +103,57 @@
   width: min(100cqw, 100cqh, 360px);
   aspect-ratio: 1;
 }
+@supports not (width: 1cqw) {
+  .final-qr-box {
+    width: max(110px, min(62vw, 100vh - 420px, 320px));
+  }
+}
+/* Pantallas bajas: se compacta todo lo demás para que el QR siga siendo legible. */
+@media (max-height: 620px) {
+  .final-ticket {
+    padding-block: max(env(safe-area-inset-top), 10px) max(env(safe-area-inset-bottom), 16px);
+  }
+  .final-info {
+    padding-block: 14px 12px;
+  }
+  .final-name {
+    margin-top: 8px;
+    font-size: 22px;
+  }
+  .final-name[data-long] {
+    font-size: 18px;
+  }
+  .final-qr {
+    padding-block: 14px 10px;
+  }
+  .final-qr-box {
+    padding: 8px;
+    border-radius: 20px;
+  }
+  .final-code {
+    margin-top: 6px;
+    font-size: 16px;
+  }
+  .final-door {
+    margin-top: 4px;
+    padding-block: 3px;
+    font-size: 13px;
+  }
+  .final-action {
+    padding-top: 10px;
+  }
+  .final-action .chunky {
+    min-height: 48px;
+  }
+}
+@media (max-height: 480px) {
+  .final-badge {
+    display: none;
+  }
+  .final-name {
+    margin-top: 0;
+  }
+}
 /* Celular acostado: el mismo boleto en horizontal, con el corte en medio. */
 @media (max-height: 520px) and (orientation: landscape) {
   .ready-prompt {
@@ -99,7 +161,7 @@
   }
   .final-ticket {
     grid-template: "info qr" minmax(0, 340px) "action action" auto / minmax(0, 360px) minmax(0, 300px);
-    padding-block: 12px 16px;
+    padding-block: 10px 14px;
   }
   .final-info {
     grid-area: info;
@@ -130,7 +192,7 @@
   }
   .final-action {
     grid-area: action;
-    padding-top: 10px;
+    padding-top: 8px;
   }
 }
 
@@ -263,15 +325,15 @@
 }
 @keyframes promo-hop {
   0%, 6% {
-    transform: translateY(72px);
+    transform: translateY(288px);
     animation-timing-function: ease-out;
   }
   9% {
-    transform: translateY(74px) scale(1.14, 0.84);
+    transform: translateY(296px) scale(1.14, 0.84);
     animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
   }
   16% {
-    transform: translateY(8px) scale(1.16, 1.26);
+    transform: translateY(32px) scale(1.16, 1.26);
     animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
   }
   22% {
@@ -361,7 +423,7 @@
 @keyframes promo-spark {
   0%, 51% {
     opacity: 0;
-    transform: rotate(var(--a)) translateY(-18px) scale(0.3);
+    transform: rotate(var(--a)) translateY(-72px) scale(0.3);
     animation-timing-function: cubic-bezier(0.1, 0.7, 0.3, 1);
   }
   53% {
