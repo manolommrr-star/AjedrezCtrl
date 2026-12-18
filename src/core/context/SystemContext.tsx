@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useAuth } from "@/shared/hooks/useAuth";
@@ -61,7 +62,7 @@ export interface SystemContextValue {
 
   // Actions
   refreshActiveTournament: () => Promise<void>;
-  refreshRegistrations: (tournamentId?: number) => Promise<void>;
+  refreshRegistrations: (tournamentId: number, silent?: boolean) => Promise<void>;
   createActiveTournament: (
     input: CreateTournamentInput
   ) => Promise<{ data: Tournament | null; error?: string }>;
@@ -101,6 +102,15 @@ export interface SystemContextValue {
 
 const SystemContext = createContext<SystemContextValue | null>(null);
 
+/** Aviso según lo que se cambió del jugador. */
+function savedMessage(updates: Partial<Registration>): string {
+  if (updates.attendance_status === "Presente") return "¡A su mesa! Llegada registrada.";
+  if (updates.attendance_status === "Pendiente") return "Jugada deshecha: sigue por llegar.";
+  if (updates.attendance_status) return "Asistencia anotada.";
+  if (updates.payment_status) return "Pago anotado.";
+  return "Jugada anotada: datos guardados.";
+}
+
 export function deriveFlowState(
   tournament: Tournament | null
 ): TournamentFlowState {
@@ -110,6 +120,10 @@ export function deriveFlowState(
 
 export function SystemProvider({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading, isAuthenticated, signOut } = useAuth();
+  // La sesión se renueva sola (al volver a la pestaña) y entrega otro objeto con
+  // la misma persona: se sigue el id para no recargar el panel completo.
+  const userId = user?.id;
+  const loadedFor = useRef<string | null>(null);
 
   const [activeTournament, setActiveTournament] = useState<Tournament | null>(
     null
@@ -179,16 +193,11 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
   }, [user, registrations]);
 
   const refreshRegistrations = useCallback(
-    async (tournamentId?: number, silent = false) => {
-      const targetId = tournamentId ?? activeTournament?.id;
-      if (!targetId || !user) {
-        setRegistrations([]);
-        return;
-      }
+    async (tournamentId: number, silent = false) => {
 
       if (!silent) setRegistrationsLoading(true);
       try {
-        const res = await getTournamentRegistrations(targetId);
+        const res = await getTournamentRegistrations(tournamentId);
         if (res.error) {
           setSystemError(res.error.message);
         } else {
@@ -196,16 +205,17 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
           setSystemError(null);
         }
       } catch {
-        setSystemError("No se pudieron cargar las inscripciones.");
+        setSystemError("No pudimos traer a los jugadores.");
       } finally {
         setRegistrationsLoading(false);
       }
     },
-    [activeTournament?.id, user]
+    []
   );
 
   const refreshActiveTournament = useCallback(async () => {
-    if (!user) {
+    if (!userId) {
+      loadedFor.current = null;
       setActiveTournament(null);
       setFlowState("idle");
       setRegistrations([]);
@@ -213,14 +223,17 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    setDataLoading(true);
+    // El esqueleto solo sale la primera vez: después cerraría hojas y formularios abiertos.
+    const first = loadedFor.current !== userId;
+    if (first) setDataLoading(true);
     setSystemError(null);
     try {
-      const res = await getUserActiveTournament(user.id);
+      const res = await getUserActiveTournament(userId);
       if (res.data) {
         setActiveTournament(res.data);
         setFlowState(deriveFlowState(res.data));
-        await refreshRegistrations(res.data.id);
+        await refreshRegistrations(res.data.id, !first);
+        loadedFor.current = userId;
       } else {
         setActiveTournament(null);
         setFlowState("idle");
@@ -233,7 +246,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setDataLoading(false);
     }
-  }, [user, refreshRegistrations]);
+  }, [userId, refreshRegistrations]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -288,7 +301,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       });
       if (res.error || !res.data) {
         const msg = res.error?.message || "No se pudo crear el torneo.";
-        notify(`Error: ${msg}`, "error");
+        notify(msg, "error");
         return { data: null, error: msg };
       }
 
@@ -296,7 +309,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       setFlowState("draft");
       setIsEditingTournament(false);
       setRegistrations([]);
-      notify("Torneo creado en borrador privado.", "success");
+      notify("Tablero listo. Guardado como borrador.", "success");
       return { data: res.data };
     },
     [notify]
@@ -320,13 +333,13 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       const res = await updateTournamentWithCategories(id, updates, categories);
       if (res.error || !res.data) {
         const msg = res.error?.message || "No se pudieron guardar los cambios.";
-        notify(`Error: ${msg}`, "error");
+        notify(msg, "error");
         return { data: null, error: msg };
       }
       setActiveTournament(res.data);
       setFlowState(deriveFlowState(res.data));
       setIsEditingTournament(false);
-      notify("Cambios del torneo guardados.", "success");
+      notify("Jugada anotada: cambios guardados.", "success");
       return { data: res.data };
     },
     [notify]
@@ -337,7 +350,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       const res = await updateTournament(id, { status: "Publicado" });
       if (res.error || !res.data) {
         notify(
-          `Error al publicar: ${res.error?.message || "intenta de nuevo"}`,
+          `No se abrió la venta: ${res.error?.message || "intenta de nuevo"}`,
           "error"
         );
         return false;
@@ -345,7 +358,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       setActiveTournament(res.data);
       setFlowState("published");
       setIsEditingTournament(false);
-      notify("Torneo publicado. Enlace público listo.", "success");
+      notify("¡Primera jugada! La venta está abierta.", "success");
       return true;
     },
     [notify]
@@ -356,14 +369,14 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       const res = await updateTournament(id, { status: "Borrador" });
       if (res.error || !res.data) {
         notify(
-          `Error al despublicar: ${res.error?.message || "intenta de nuevo"}`,
+          `No se pausó la venta: ${res.error?.message || "intenta de nuevo"}`,
           "error"
         );
         return false;
       }
       setActiveTournament(res.data);
       setFlowState("draft");
-      notify("Torneo devuelto a borrador privado.", "success");
+      notify("Reloj detenido: venta en pausa.", "success");
       return true;
     },
     [notify]
@@ -373,14 +386,14 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
     async (id: number) => {
       const res = await deleteTournament(id);
       if (res.error) {
-        notify(`Error al eliminar: ${res.error.message}`, "error");
+        notify(`No se eliminó: ${res.error.message}`, "error");
         return false;
       }
       setActiveTournament(null);
       setFlowState("idle");
       setIsEditingTournament(false);
       setRegistrations([]);
-      notify("Torneo eliminado.", "success");
+      notify("Tablero despejado: borrador eliminado.", "success");
       return true;
     },
     [notify]
@@ -390,14 +403,14 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
     async (id: number, updates: Partial<Registration>) => {
       const res = await updateRegistration(id, updates);
       if (res.error || !res.data) {
-        const msg = res.error?.message || "Error al actualizar inscripción";
+        const msg = res.error?.message || "No se guardó el cambio. Inténtalo otra vez.";
         notify(msg, "error");
         return { data: null, error: msg };
       }
       setRegistrations((prev) =>
         prev.map((r) => (r.id === id ? { ...r, ...res.data } : r))
       );
-      notify("Inscripción actualizada.", "success");
+      notify(savedMessage(updates), "success");
       return { data: res.data };
     },
     [notify]
@@ -414,7 +427,7 @@ export function SystemProvider({ children }: { children: React.ReactNode }) {
       setFlowState("idle");
       setIsEditingTournament(false);
       setRegistrations([]);
-      notify("Torneo finalizado. Lo encuentras en Torneos anteriores.", "success");
+      notify("Fin de la partida. Quedó en Torneos anteriores.", "success");
       return true;
     },
     [notify]

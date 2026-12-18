@@ -16,20 +16,19 @@ export function validateForSwissManager(
 ): SwissManagerValidation {
   const missing: string[] = [];
 
-  if (!tournament?.organizer?.trim()) missing.push("organizador del torneo (organizer)");
-  if (!tournament?.venue?.trim()) missing.push("sede del torneo (venue)");
+  if (!tournament?.organizer?.trim()) missing.push("organizador del torneo");
+  if (!tournament?.venue?.trim()) missing.push("sede del torneo");
   if (!tournament?.start_date && !tournament?.date)
-    missing.push("fecha de inicio (start_date)");
-  if (!tournament?.end_date) missing.push("fecha de fin (end_date)");
+    missing.push("fecha de inicio");
   if (
     tournament?.start_date &&
     tournament?.end_date &&
     tournament.end_date < tournament.start_date
   ) {
-    missing.push("fecha de fin (end_date) anterior a la fecha de inicio (start_date)");
+    missing.push("fecha de fin anterior a la fecha de inicio");
   }
   if ((tournament?.prize_money ?? tournament?.prize_mxn) == null)
-    missing.push("premio total (prize_money)");
+    missing.push("premio total");
 
   if (
     roundsSavedCount !== undefined &&

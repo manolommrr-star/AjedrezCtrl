@@ -1,19 +1,32 @@
 "use client";
 
-import {
-  ChevronRight,
-  MessageCircle,
-  Pencil,
-  Phone,
-  Search,
-  SlidersHorizontal,
-  Users,
-  X,
-} from "lucide-react";
+import { ChevronRight, MessageCircle, Pencil, Phone, SlidersHorizontal } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useMemo, useState } from "react";
 import type { Registration, RegistrationFilterState, Tournament } from "@/core/types/supabase";
+import { EditPlayerSheet, type UpdatePlayerFn } from "@/features/dashboard/components/EditPlayerSheet";
+import { ExportPanel } from "@/features/dashboard/components/ExportPanel";
+import {
+  ATTENDANCE_LABEL,
+  Avatar,
+  Badge,
+  Btn,
+  Card,
+  Chip,
+  ChipRow,
+  DataList,
+  EmptyState,
+  SearchField,
+  Segmented,
+  Sheet,
+  Skeleton,
+  btnClass,
+  formatMoney,
+  labelClass,
+} from "@/features/dashboard/components/ui";
+import { PaymentsPanel } from "@/features/payments/PaymentsPanel";
 import { formatTicketCode, ticketQrPayload } from "@/features/qr-checkin/lib/qr-validation";
+import { formatPhone } from "@/features/registrations/lib/player-id";
 import {
   DEFAULT_REGISTRATION_FILTERS,
   calculateAge,
@@ -21,11 +34,8 @@ import {
   isActiveRegistration,
   sortRegistrations,
 } from "@/features/registrations/lib/table-utils";
-import { formatPhone } from "@/features/registrations/lib/player-id";
-import { EditPlayerSheet, type UpdatePlayerFn } from "@/features/dashboard/components/EditPlayerSheet";
-import { ExportPanel } from "@/features/dashboard/components/ExportPanel";
-import { PaymentsPanel } from "@/features/payments/PaymentsPanel";
-import { ATTENDANCE_LABEL, Btn, Card, Segmented, Sheet, formatMoney, initials, labelClass } from "@/features/dashboard/components/ui";
+import { Ticket, display } from "@/shared/components/ui/brand";
+import { Queen } from "@/shared/components/ui/chess-pieces";
 
 const PAGE = 40;
 type SortKey = "name" | "recent";
@@ -100,18 +110,17 @@ export function PlayersScreen({
 
   if (!tournament) {
     return (
-      <div className="flex flex-col items-center px-2 pt-12 text-center">
-        <span className="grid h-16 w-16 place-items-center rounded-2xl bg-[#E6F2DE] text-[#2A6B2E]">
-          <Users className="h-8 w-8" />
-        </span>
-        <h2 className="mt-5 text-xl font-extrabold">Aún no hay jugadores</h2>
-        <p className="mt-2 max-w-xs text-[15px] text-[#5C6B5F]">
-          Cuando publiques tu torneo, aquí verás a cada jugador que compre su boleto.
-        </p>
-        <Btn variant="primary" size="lg" className="mt-6 w-full max-w-xs" onClick={onCreateTournament}>
-          Ir a mi torneo
-        </Btn>
-      </div>
+      <EmptyState
+        piece={Queen}
+        title="Faltan las piezas"
+        action={
+          <Btn variant="primary" size="lg" full onClick={onCreateTournament}>
+            Ir a mi torneo
+          </Btn>
+        }
+      >
+        Publica tu torneo y aquí tomará su casilla cada jugador que compre boleto.
+      </EmptyState>
     );
   }
 
@@ -128,10 +137,10 @@ export function PlayersScreen({
 
   return (
     <div>
-      <div role="tablist" aria-label="Administración" className="mb-3 grid grid-cols-3 gap-1.5 rounded-2xl bg-white p-1.5 ring-1 ring-[#DCE8D4]">
+      <div role="tablist" aria-label="Administración" className="mb-2 grid grid-cols-3 gap-1 rounded-full bg-[#E1EDD8] p-1 lg:max-w-xl">
         {(
           [
-            ["list", `Jugadores · ${registrations.length}`],
+            ["list", "Jugadores"],
             ["payments", "Pagos"],
             ["export", "Exportar"],
           ] as [View, string][]
@@ -142,8 +151,8 @@ export function PlayersScreen({
             role="tab"
             aria-selected={view === key}
             onClick={() => setView(key)}
-            className={`min-h-11 cursor-pointer rounded-xl text-sm font-bold transition ${
-              view === key ? "bg-[#1F4A24] text-white" : "text-[#5C6B5F]"
+            className={`${display} min-h-10 cursor-pointer rounded-full text-sm font-bold transition ${
+              view === key ? "bg-[#1F4A24] text-white" : "text-[#1F4A24] hover:bg-white/60"
             }`}
           >
             {label}
@@ -151,150 +160,120 @@ export function PlayersScreen({
         ))}
       </div>
 
-      {/* Buscador + filtros rápidos (fijos al desplazarse) */}
-      {view !== "payments" && <div className="sticky top-[var(--dash-header,64px)] z-10 -mx-4 bg-[#F3F8EF]/95 px-4 pt-1 pb-3 backdrop-blur">
-        <div className="flex gap-2">
-          <label className="relative min-w-0 flex-1">
-            <span className="sr-only">Buscar jugador</span>
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-[#7F9384]" />
-            <input
-              type="search"
+      {/* Buscador y categorías, fijos al desplazarse */}
+      {view !== "payments" && (
+        <div className="sticky top-0 z-10 -mx-4 space-y-2 bg-linear-to-b from-[#F3F8EF] from-90% to-transparent px-4 pt-2 pb-3 lg:mx-0 lg:px-0">
+          <div className="flex gap-2">
+            <SearchField
               value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
+              onChange={(v) => {
+                setSearch(v);
                 setVisible(PAGE);
               }}
-              placeholder="Nombre, CURP, boleto…"
-              enterKeyHint="search"
-              className="h-12 w-full rounded-xl border border-[#DCE8D4] bg-white pr-10 pl-11 text-base outline-none focus:border-[#81B64C] focus:ring-2 focus:ring-[#81B64C]/25"
+              placeholder="Nombre, CURP o boleto"
             />
-            {search && (
-              <button
-                type="button"
-                aria-label="Borrar búsqueda"
-                onClick={() => setSearch("")}
-                className="absolute top-1/2 right-2 grid h-8 w-8 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-[#5C6B5F] active:bg-black/5"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </label>
-          <button
-            type="button"
-            onClick={() => setToolsOpen(true)}
-            aria-label="Filtros"
-            className="relative grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-xl border border-[#DCE8D4] bg-white active:bg-[#F3F8EF]"
-          >
-            <SlidersHorizontal className="h-5 w-5" />
-            {extraFilters > 0 && (
-              <span className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-[#81B64C] px-1 text-[11px] font-bold text-[#14210C]">
-                {extraFilters}
-              </span>
-            )}
-          </button>
-        </div>
-        <div className="mt-2.5 flex gap-2 overflow-x-auto [scrollbar-width:none]">
-          {[{ id: "all" as const, name: "Todos", n: registrations.length }, ...categories.map((c) => ({ id: c.id, name: c.name, n: countByCategory.get(c.id) ?? 0 }))].map((c) => (
             <button
-              key={c.id}
               type="button"
-              onClick={() => {
-                setCategoryId(c.id);
-                setVisible(PAGE);
-              }}
-              aria-pressed={categoryId === c.id}
-              className={`h-9 shrink-0 cursor-pointer rounded-full px-3.5 text-sm font-bold whitespace-nowrap transition ${
-                categoryId === c.id ? "bg-[#1F4A24] text-white" : "border border-[#DCE8D4] bg-white text-[#2F3D32]"
-              }`}
+              onClick={() => setToolsOpen(true)}
+              aria-label={extraFilters > 0 ? `Filtros, ${extraFilters} activos` : "Filtros"}
+              className="relative grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-full border-2 border-[#DCE8D4] bg-white text-[#1F4A24] transition hover:border-[#B3D19F] active:scale-95"
             >
-              {c.name} · {c.n}
+              <SlidersHorizontal className="h-5 w-5" />
+              {extraFilters > 0 && (
+                <span className="absolute -top-1 -right-1 grid h-6 min-w-6 place-items-center rounded-full bg-[#81B64C] px-1 text-[12px] font-bold text-[#14210C]">
+                  {extraFilters}
+                </span>
+              )}
             </button>
-          ))}
+          </div>
+          <ChipRow>
+            {[
+              { id: "all" as const, name: "Todos", n: registrations.length },
+              ...categories.map((c) => ({ id: c.id, name: c.name, n: countByCategory.get(c.id) ?? 0 })),
+            ].map((c) => (
+              <Chip
+                key={c.id}
+                active={categoryId === c.id}
+                onClick={() => {
+                  setCategoryId(c.id);
+                  setVisible(PAGE);
+                }}
+              >
+                {c.name} <span className="ml-1 tabular-nums opacity-70">{c.n}</span>
+              </Chip>
+            ))}
+          </ChipRow>
         </div>
-      </div>}
+      )}
 
       {view === "payments" ? (
         <PaymentsPanel tournament={tournament} registrations={registrations} />
       ) : view === "export" ? (
         <div className="space-y-3">
-          <Card className="space-y-1.5">
-            <p className="text-[15px] font-bold">
+          <div className="px-1">
+            <h2 className={`${display} text-[17px] font-extrabold`}>
               {filtered.length} {filtered.length === 1 ? "jugador" : "jugadores"} en la lista
-            </p>
-            <p className="text-[13px] text-[#5C6B5F]">
+            </h2>
+            <p className="text-[13px] leading-snug text-[#4A5A4D]">
               {activeFilters.length > 0
-                ? `Filtros: ${activeFilters.join(" · ")}. Cambia la categoría arriba o toca el botón de filtros.`
-                : "Sin filtros: se exporta a todos. Elige una categoría arriba o toca el botón de filtros para acotar."}
+                ? `Solo: ${activeFilters.join(", ")}.`
+                : "Van todas las piezas. Filtra si solo quieres algunas."}
             </p>
-          </Card>
+          </div>
           <ExportPanel
             tournament={tournament}
             registrations={filtered}
-            note="Cada archivo incluye solo a los jugadores que coinciden con los filtros."
+            note="Elige un formato. Después decides si lo descargas o lo compartes."
           />
         </div>
       ) : loading ? (
-        <div className="space-y-2.5" aria-busy="true">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="skeleton-shimmer h-[72px] rounded-2xl" />
-          ))}
-        </div>
+        <Skeleton rows={4} className="h-14" />
       ) : filtered.length === 0 ? (
-        <Card className="py-10 text-center text-[15px] text-[#5C6B5F]">
+        <Card className="px-5 py-8 text-center text-[15px] text-[#4A5A4D]">
           {registrations.length === 0
-            ? "Todavía nadie compra boleto. Comparte el enlace de tu torneo."
-            : "Nadie coincide con la búsqueda o los filtros."}
+            ? "Nadie ha movido todavía. Comparte tu torneo con «Publicar venta»."
+            : "Casilla vacía: nadie coincide."}
         </Card>
       ) : (
         <>
-          <ul className="overflow-hidden rounded-2xl border border-[#DCE8D4] bg-white">
-            {shown.map((r) => {
-              const present = r.attendance_status === "Presente";
-              const pendingPay = r.payment_status === "Pendiente";
-              return (
-                <li key={r.id} className="border-b border-[#EAF2E4] last:border-b-0">
+          <Card className="overflow-hidden p-0">
+            <ul className="divide-y divide-[#EAF2E4]">
+              {shown.map((r) => (
+                <li key={r.id}>
                   <button
                     type="button"
                     onClick={() => setSelectedId(r.id)}
-                    className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left active:bg-[#F7FBF4]"
+                    className="flex w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left transition hover:bg-[#F9FCF7] active:bg-[#EAF2E4] lg:grid lg:grid-cols-[auto_minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_6.5rem_6.5rem_auto] lg:gap-4 lg:px-4"
                   >
-                    <span
-                      className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold ${
-                        present ? "bg-[#E6F2DE] text-[#2A6B2E]" : "bg-[#F3F8EF] text-[#5C6B5F]"
-                      }`}
-                    >
-                      {initials(r.full_name)}
-                    </span>
+                    <Avatar name={r.full_name} active={r.attendance_status === "Presente"} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-bold">{r.full_name}</span>
-                      <span className="block truncate text-[13px] text-[#5C6B5F]">
+                      <span className="block truncate text-[15px] leading-snug font-bold">{r.full_name}</span>
+                      <span className="block truncate text-[13px] text-[#5C6B5F] lg:hidden">
                         {categoryName(r)}
-                        {r.city ? ` · ${r.city}` : ""}
+                        {r.city ? `, ${r.city}` : ""}
                       </span>
+                      {r.city && <span className="hidden truncate text-[13px] text-[#5C6B5F] lg:block">{r.city}</span>}
                     </span>
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        pendingPay
-                          ? "bg-[#FEF3C7] text-[#92400E]"
-                          : isActiveRegistration(r)
-                            ? "bg-[#E6F2DE] text-[#2A6B2E]"
-                            : "bg-[#EAF2E4] text-[#5C6B5F]"
-                      }`}
-                    >
-                      {pendingPay ? "Por pagar" : r.payment_status}
+                    <span className="hidden truncate text-sm lg:block">{categoryName(r)}</span>
+                    <span className="hidden font-mono text-[13px] text-[#5C6B5F] lg:block">{formatTicketCode(r.ticket_code)}</span>
+                    <span className="hidden text-[13px] text-[#5C6B5F] lg:block">{ATTENDANCE_LABEL[r.attendance_status]}</span>
+                    <span className="shrink-0">
+                      <Badge tone={r.payment_status === "Pendiente" ? "wait" : isActiveRegistration(r) ? "ok" : "muted"}>
+                        {r.payment_status === "Pendiente" ? "Por pagar" : r.payment_status}
+                      </Badge>
                     </span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-[#B5C7AC]" />
+                    <ChevronRight className="h-5 w-5 shrink-0 text-[#9DB691]" />
                   </button>
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          </Card>
           <p className="mt-3 text-center text-[13px] text-[#5C6B5F]">
             {shown.length} de {filtered.length} jugadores
           </p>
           {filtered.length > visible && (
             <Btn full className="mt-3" onClick={() => setVisible((v) => v + PAGE)}>
-              Ver más jugadores
+              Ver más
             </Btn>
           )}
         </>
@@ -307,62 +286,57 @@ export function PlayersScreen({
         title={selected?.full_name ?? ""}
         footer={
           selected && (
-            <Btn size="lg" full icon={<Pencil className="h-5 w-5" />} onClick={() => setEditing(selected)}>
+            <Btn variant="dark" size="lg" full icon={<Pencil className="h-5 w-5" />} onClick={() => setEditing(selected)}>
               Editar datos
             </Btn>
           )
         }
       >
         {selected && (
-          <div className="space-y-5">
-            <div className="flex items-center gap-4 rounded-2xl bg-[#1F4A24] p-4 text-white">
-              <div className="h-24 w-24 shrink-0 rounded-xl bg-white p-1.5">
-                {selectedQr && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={selectedQr} alt="QR del boleto" className="h-full w-full" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="font-mono text-lg font-bold tracking-wider">
-                  {formatTicketCode(selected.ticket_code)}
-                </p>
-                <p className="mt-1 text-sm text-[#C6DDB8]">{categoryName(selected)}</p>
-                {age !== null && <p className="text-sm text-[#C6DDB8]">{age} años el día del torneo</p>}
-              </div>
-            </div>
+          <div className="space-y-3">
+            <Ticket
+              tone="dark"
+              stubWidth={120}
+              stub={
+                <span className="relative block h-[100px] w-[100px] rounded-[18px] bg-white">
+                  {selectedQr && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={selectedQr} alt="QR del boleto" className="absolute top-1.5 left-1.5 h-[88px] w-[88px]" />
+                  )}
+                </span>
+              }
+            >
+              <span className="min-w-0 py-1 pl-2">
+                <span className={`${display} block text-lg leading-tight font-bold break-words`}>{categoryName(selected)}</span>
+                {age !== null && <span className="mt-1 block text-sm leading-snug text-[#C6DDB8]">{age} años el día del torneo</span>}
+                <span className="mt-2 block font-mono text-[15px] font-bold">{formatTicketCode(selected.ticket_code)}</span>
+              </span>
+            </Ticket>
 
             {selected.phone && (
-              <div className="grid grid-cols-2 gap-2.5">
-                <a
-                  href={`tel:${selected.phone}`}
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#DCE8D4] bg-white text-[15px] font-bold active:bg-[#F3F8EF]"
-                >
+              <div className="grid grid-cols-2 gap-3">
+                <a href={`tel:${selected.phone}`} className={btnClass("secondary")}>
                   <Phone className="h-5 w-5" />
                   Llamar
                 </a>
-                <a
-                  href={`https://wa.me/52${selected.phone}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#25D366] text-[15px] font-bold text-white active:bg-[#1EB257]"
-                >
+                <a href={`https://wa.me/52${selected.phone}`} target="_blank" rel="noopener noreferrer" className={btnClass("whatsapp")}>
                   <MessageCircle className="h-5 w-5" />
                   WhatsApp
                 </a>
               </div>
             )}
 
-            <dl className="divide-y divide-[#EAF2E4] rounded-2xl border border-[#DCE8D4] text-[15px]">
-              {[
-                ["CURP", selected.curp],
-                ["Celular", selected.phone ? formatPhone(selected.phone) : null],
+            <DataList
+              rows={[
+                ["CURP", selected.curp && <span className="font-mono">{selected.curp}</span>],
+                ["Celular", selected.phone && formatPhone(selected.phone)],
                 ["Correo", selected.email],
                 ["Ciudad", selected.city],
                 ["Club", selected.club],
                 [
                   "Pago",
                   selected.payment_status === "Pendiente"
-                    ? `Pendiente · ${formatMoney(Number(selected.payment_amount ?? 0))}`
+                    ? `Pendiente, ${formatMoney(Number(selected.payment_amount ?? 0))}`
                     : selected.payment_status,
                 ],
                 [
@@ -371,16 +345,8 @@ export function PlayersScreen({
                     ? `Llegó ${new Date(selected.checked_in_at).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })}`
                     : ATTENDANCE_LABEL[selected.attendance_status],
                 ],
-              ]
-                .filter(([, v]) => v)
-                .map(([k, v]) => (
-                  <div key={k} className="flex items-center justify-between gap-4 px-4 py-3">
-                    <dt className="shrink-0 text-[#5C6B5F]">{k}</dt>
-                    <dd className={`min-w-0 truncate text-right font-semibold ${k === "CURP" ? "font-mono" : ""}`}>{v}</dd>
-                  </div>
-                ))}
-            </dl>
-
+              ]}
+            />
           </div>
         )}
       </Sheet>
@@ -396,13 +362,13 @@ export function PlayersScreen({
         />
       )}
 
-      {/* ------------------------ filtros y descargas ------------------------ */}
+      {/* ---------------------------- filtros ---------------------------- */}
       <Sheet
         open={toolsOpen}
         onClose={() => setToolsOpen(false)}
         title="Filtros"
         footer={
-          <div className="flex gap-2.5">
+          <div className="flex gap-3">
             <Btn
               size="lg"
               className="flex-1"
@@ -421,40 +387,24 @@ export function PlayersScreen({
           </div>
         }
       >
-        <div className="space-y-5">
-          <div>
+        <div className="space-y-4">
+          <div role="group" aria-label="Pago">
             <p className={labelClass}>Pago</p>
             <div className="flex flex-wrap gap-2">
               {(["all", ...PAYMENT] as RegistrationFilterState["paymentStatus"][]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPayment(p)}
-                  aria-pressed={payment === p}
-                  className={`h-10 cursor-pointer rounded-full px-4 text-sm font-bold ${
-                    payment === p ? "bg-[#1F4A24] text-white" : "border border-[#DCE8D4] bg-white"
-                  }`}
-                >
+                <Chip key={p} active={payment === p} onClick={() => setPayment(p)}>
                   {p === "all" ? "Todos" : p}
-                </button>
+                </Chip>
               ))}
             </div>
           </div>
-          <div>
+          <div role="group" aria-label="Asistencia">
             <p className={labelClass}>Asistencia</p>
             <div className="flex flex-wrap gap-2">
               {(["all", ...ATTENDANCE] as RegistrationFilterState["attendanceStatus"][]).map((a) => (
-                <button
-                  key={a}
-                  type="button"
-                  onClick={() => setAttendance(a)}
-                  aria-pressed={attendance === a}
-                  className={`h-10 cursor-pointer rounded-full px-4 text-sm font-bold ${
-                    attendance === a ? "bg-[#1F4A24] text-white" : "border border-[#DCE8D4] bg-white"
-                  }`}
-                >
+                <Chip key={a} active={attendance === a} onClick={() => setAttendance(a)}>
                   {a === "all" ? "Todos" : ATTENDANCE_LABEL[a]}
-                </button>
+                </Chip>
               ))}
             </div>
           </div>

@@ -5,7 +5,8 @@ import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/core/supabase/client";
-import { BrandMark } from "@/features/dashboard/components/DashboardShell";
+import { btnClass } from "@/features/dashboard/components/ui";
+import { BrandMark, display } from "@/shared/components/ui/brand";
 import { finishConnection } from "@/features/payments/mercado-pago";
 
 type State = { kind: "working" } | { kind: "done"; label: string } | { kind: "error"; message: string };
@@ -29,7 +30,7 @@ export function ConnectReturnPage() {
       const db = createClient() as unknown as SupabaseClient;
       const { data } = await db.auth.getSession();
       if (!data.session) {
-        return { kind: "error", message: "Inicia sesión en este navegador y conecta la cuenta otra vez desde Ajustes." };
+        return { kind: "error", message: "Inicia sesión aquí y conecta la cuenta otra vez desde Ajustes." };
       }
       const res = await finishConnection(db, code, oauthState);
       return res.data ? { kind: "done", label: res.data.label } : { kind: "error", message: res.error ?? "" };
@@ -40,40 +41,40 @@ export function ConnectReturnPage() {
   return (
     <main className="grid min-h-dvh place-items-center bg-[#F3F8EF] px-5 text-[#1C2B1F]">
       <div className="w-full max-w-sm">
-        <div className="rounded-t-2xl bg-[#1F4A24] px-5 py-4 text-white">
+        <div className="ticket-top rounded-t-[32px] bg-[#1F4A24] px-6 py-6 text-white">
           <BrandMark />
         </div>
-        <div className="rounded-b-2xl border border-t-0 border-[#DCE8D4] bg-white p-5" aria-live="polite">
+        <div className="ticket-bottom relative -mt-px rounded-b-[32px] bg-white px-6 pt-7 pb-8" aria-live="polite">
           {state.kind === "working" && (
-            <p className="flex items-center gap-3 text-[15px] font-semibold">
+            <p className="flex items-center gap-3 text-base font-bold">
               <Loader2 className="h-5 w-5 animate-spin text-[#2A6B2E]" />
               Conectando tu cuenta…
             </p>
           )}
           {state.kind === "done" && (
             <>
-              <h1 className="flex items-center gap-2.5 text-lg font-bold">
-                <CheckCircle2 className="h-6 w-6 shrink-0 text-[#2A6B2E]" />
+              <h1 className={`${display} flex items-center gap-2.5 text-2xl leading-tight font-extrabold`}>
+                <CheckCircle2 className="h-7 w-7 shrink-0 text-[#2A6B2E]" />
                 Mercado Pago conectado
               </h1>
-              <p className="mt-2 text-[15px] leading-relaxed break-words text-[#5C6B5F]">
-                {state.label}. Falta un paso: en Ajustes activa «Cobrar los boletos en línea».
+              <p className="mt-2 text-base leading-relaxed break-words text-[#4A5A4D]">
+                {state.label}. Falta una jugada: activa «Cobrar los boletos en línea» en Ajustes.
               </p>
             </>
           )}
           {state.kind === "error" && (
             <>
-              <h1 className="flex items-center gap-2.5 text-lg font-bold">
-                <XCircle className="h-6 w-6 shrink-0 text-[#B91C1C]" />
+              <h1 className={`${display} flex items-center gap-2.5 text-2xl leading-tight font-extrabold`}>
+                <XCircle className="h-7 w-7 shrink-0 text-[#B91C1C]" />
                 No se conectó la cuenta
               </h1>
-              <p className="mt-2 text-[15px] leading-relaxed text-[#5C6B5F]">{state.message}</p>
+              <p className="mt-2 text-base leading-relaxed text-[#4A5A4D]">{state.message}</p>
             </>
           )}
           {state.kind !== "working" && (
             <Link
               href="/"
-              className="mt-5 flex min-h-12 items-center justify-center rounded-xl bg-[#81B64C] px-4 text-[15px] font-bold text-[#14210C] active:bg-[#6A9A3D]"
+              className={btnClass("primary", "lg", "mt-7 w-full")}
             >
               Volver al panel
             </Link>

@@ -7,7 +7,7 @@ Panel para organizar torneos de ajedrez desde el celular: crear el torneo, vende
 ## Módulos
 
 - **Torneo:** creación del torneo y accesos directos a las herramientas.
-- **Administración:** datos de los jugadores y exportación (Excel, Swiss Manager, lista de firmas, CSV).
+- **Administración:** datos de los jugadores y exportación (Excel, Swiss Manager, lista de firmas, CSV) para descargar o compartir por WhatsApp.
 - **Asistencia:** enlace de escáner QR para el staff y control de llegada.
 - **Ajustes:** métricas de venta y Mercado Pago.
 

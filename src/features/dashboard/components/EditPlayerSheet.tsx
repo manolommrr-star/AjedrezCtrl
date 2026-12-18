@@ -4,7 +4,8 @@ import { Save } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
 import { formValue } from "@/core/lib/form";
 import type { Registration, TournamentCategory } from "@/core/types/supabase";
-import { Btn, Sheet, formatMoney, inputClass, labelClass } from "@/features/dashboard/components/ui";
+import { Btn, Notice, Select, Sheet, formatMoney, labelClass } from "@/features/dashboard/components/ui";
+import { fieldClass } from "@/shared/components/ui/brand";
 import {
   CURP_LENGTH,
   checkCurp,
@@ -52,7 +53,7 @@ export function EditPlayerSheet({
     const price = Number(category.price_mxn ?? 0);
     const paid = Number(player.payment_amount ?? 0);
     if (player.payment_status === "Pagado" && price !== paid) {
-      moneyNote = `Ya pagó ${formatMoney(paid)} y esta categoría cuesta ${formatMoney(price)}. Ajusta la diferencia con el jugador; el pago registrado no cambia.`;
+      moneyNote = `Ya pagó ${formatMoney(paid)} y esta categoría cuesta ${formatMoney(price)}. Arregla la diferencia con el jugador: el pago registrado no cambia.`;
     } else if (player.payment_status === "Pendiente" && price !== paid) {
       moneyNote = price > 0 ? `Se le cobrará ${formatMoney(price)} en la entrada.` : "Esta categoría es gratis: quedará exento.";
     } else if (player.payment_status === "Exento" && paid === 0 && price > 0) {
@@ -108,55 +109,46 @@ export function EditPlayerSheet({
       onClose={onClose}
       title="Editar datos"
       footer={
-        <div className="space-y-2.5">
-          {error && (
-            <p role="alert" className="rounded-xl bg-[#FEE2E2] px-4 py-3 text-[15px] font-medium text-[#B91C1C]">
-              {error}
-            </p>
-          )}
+        <div className="space-y-3">
+          {error && <Notice tone="alert">{error}</Notice>}
           <Btn type="submit" form="edit-player" variant="primary" size="lg" full loading={saving} icon={<Save className="h-5 w-5" />}>
             Guardar cambios
           </Btn>
         </div>
       }
     >
-      <form id="edit-player" onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
+      <form id="edit-player" onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-3">
         <div>
           <label htmlFor="edit-name" className={labelClass}>Nombre completo</label>
-          <input id="edit-name" name="edit-name" maxLength={120} autoComplete="off" autoCapitalize="words" defaultValue={player.full_name} className={inputClass} />
+          <input id="edit-name" name="edit-name" maxLength={120} autoComplete="off" autoCapitalize="words" defaultValue={player.full_name} className={fieldClass} />
         </div>
 
         <div>
           <label htmlFor="edit-category" className={labelClass}>Categoría</label>
-          <select
-            id="edit-category"
-            value={categoryId}
-            onChange={(e) => setCategoryId(Number(e.target.value))}
-            className={`${inputClass} cursor-pointer`}
-          >
+          <Select id="edit-category" value={categoryId} onChange={(e) => setCategoryId(Number(e.target.value))}>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name} · {formatMoney(Number(c.price_mxn ?? 0))}
+                {c.name}, {formatMoney(Number(c.price_mxn ?? 0))}
               </option>
             ))}
-          </select>
+          </Select>
           {wrongAge && (
-            <p role="status" className="mt-1.5 text-[13px] font-semibold text-[#92400E]">
-              Tendrá {age} años el día del torneo y no corresponde a esta categoría. Puedes guardarlo como excepción.
-            </p>
+            <Notice tone="wait" className="mt-2">
+              Tendrá {age} años ese día y no entra en esta categoría. Puedes guardarlo como excepción.
+            </Notice>
           )}
           {womenOnly && (
-            <p role="status" className="mt-1.5 text-[13px] font-semibold text-[#92400E]">
-              La categoría es femenil y la CURP indica H. Puedes guardarlo como excepción.
-            </p>
+            <Notice tone="wait" className="mt-2">
+              Categoría femenil y la CURP indica H. Puedes guardarlo como excepción.
+            </Notice>
           )}
-          {moneyNote && <p role="status" className="mt-1.5 text-[13px] text-[#5C6B5F]">{moneyNote}</p>}
+          {moneyNote && <p role="status" className="mt-2 px-1 text-[13px] leading-snug text-[#4A5A4D]">{moneyNote}</p>}
         </div>
 
         <div>
           <label htmlFor="edit-curp" className={labelClass}>
             CURP
-            {check.ok && age !== null && <span className="font-normal text-[#5C6B5F]"> · {age} años el día del torneo</span>}
+            {check.ok && age !== null && <span className="font-medium text-[#2A6B2E]">, {age} años el día del torneo</span>}
           </label>
           <input
             id="edit-curp"
@@ -167,7 +159,7 @@ export function EditPlayerSheet({
             maxLength={CURP_LENGTH}
             value={curp}
             onChange={(e) => setCurp(normalizeCurp(e.target.value))}
-            className={`${inputClass} font-mono uppercase`}
+            className={`${fieldClass} font-mono uppercase`}
           />
         </div>
 
@@ -180,23 +172,23 @@ export function EditPlayerSheet({
             inputMode="tel"
             autoComplete="off"
             defaultValue={player.phone ? formatPhone(player.phone) : ""}
-            className={inputClass}
+            className={fieldClass}
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-3">
           <div>
             <label htmlFor="edit-city" className={labelClass}>Ciudad</label>
-            <input id="edit-city" name="edit-city" maxLength={80} autoComplete="off" autoCapitalize="words" defaultValue={player.city ?? ""} className={inputClass} />
+            <input id="edit-city" name="edit-city" maxLength={80} autoComplete="off" autoCapitalize="words" defaultValue={player.city ?? ""} className={fieldClass} />
           </div>
           <div>
             <label htmlFor="edit-club" className={labelClass}>Club</label>
-            <input id="edit-club" name="edit-club" maxLength={80} autoComplete="off" autoCapitalize="words" defaultValue={player.club ?? ""} className={inputClass} />
+            <input id="edit-club" name="edit-club" maxLength={80} autoComplete="off" autoCapitalize="words" defaultValue={player.club ?? ""} className={fieldClass} />
           </div>
         </div>
 
-        <p className="rounded-xl bg-[#F3F8EF] px-4 py-3 text-[13px] leading-relaxed text-[#5C6B5F]">
-          El correo ({player.email}) no se puede cambiar: es la cuenta con la que el jugador abre su boleto.
+        <p className="rounded-[20px] bg-[#F3F8EF] px-4 py-3 text-[13px] leading-snug [overflow-wrap:anywhere] text-[#4A5A4D]">
+          El correo ({player.email}) es pieza fija: con él abre su boleto.
         </p>
       </form>
     </Sheet>

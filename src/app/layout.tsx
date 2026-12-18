@@ -9,9 +9,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "AjedrezCtrl — Panel del Vendedor",
+  title: "AjedrezCtrl — Panel del organizador",
   description:
-    "Plataforma de gestión de ventas, torneos de ajedrez y control de asistencia.",
+    "Vende boletos, recibe jugadores y prepara los pareos de tu torneo de ajedrez.",
   ...(IS_TEST_SITE && { robots: { index: false, follow: false } }),
 };
 

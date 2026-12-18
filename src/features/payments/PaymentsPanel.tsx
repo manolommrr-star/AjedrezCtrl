@@ -1,11 +1,11 @@
 "use client";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronRight, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/core/supabase/client";
 import type { Registration, Tournament } from "@/core/types/supabase";
-import { Btn, Card, Sheet } from "@/features/dashboard/components/ui";
+import { Badge, Btn, Card, Chip, ChipRow, DataList, Notice, SectionTitle, Sheet, Skeleton } from "@/features/dashboard/components/ui";
 import { reviewPayment } from "@/features/payments/mercado-pago";
 import {
   PAYMENT_STATES,
@@ -14,13 +14,8 @@ import {
   type OnlinePayment,
   type PaymentState,
 } from "@/features/payments/payment-summary";
+import { display } from "@/shared/components/ui/brand";
 
-const TONES = {
-  ok: "bg-[#E6F2DE] text-[#2A6B2E]",
-  wait: "bg-[#FEF3C7] text-[#92400E]",
-  alert: "bg-[#FEE2E2] text-[#B91C1C]",
-  muted: "bg-[#EAF2E4] text-[#5C6B5F]",
-};
 type Filter = "all" | PaymentState;
 const FILTERS: Filter[] = ["all", "approved", "waiting", "refund_due", "refunded", "abandoned"];
 
@@ -40,7 +35,7 @@ export function PaymentsPanel({ tournament, registrations }: { tournament: Tourn
 
   const load = useCallback(async () => {
     const { data, error: err } = await db.rpc("my_tournament_payments", { p_tournament_id: tournament.id });
-    setError(err ? "No pudimos consultar los pagos. Inténtalo otra vez." : "");
+    setError(err ? "No pudimos traer los pagos. Inténtalo otra vez." : "");
     if (!err) setPayments((data as OnlinePayment[] | null) ?? []);
     setLoading(false);
   }, [db, tournament.id]);
@@ -68,121 +63,102 @@ export function PaymentsPanel({ tournament, registrations }: { tournament: Tourn
     setReviewNote("");
     const { error: err } = await reviewPayment(db, selected.id);
     await load();
-    setReviewNote(err ?? "Estado actualizado con Mercado Pago.");
+    setReviewNote(err ?? "Revisado con Mercado Pago: estado al día.");
     setReviewing(false);
   };
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2.5">
-        <Card>
-          <p className="text-[13px] font-semibold text-[#5C6B5F]">En línea</p>
-          <p className="mt-1 text-2xl font-extrabold tabular-nums">{formatPesos(totals.online)}</p>
-          <p className="mt-0.5 text-[13px] text-[#5C6B5F]">Antes de comisiones</p>
+      <div className="grid grid-cols-2 gap-2 lg:max-w-xl">
+        <Card className="px-4 py-3">
+          <p className="text-[13px] font-bold text-[#4A5A4D]">En línea</p>
+          <p className={`${display} text-[22px] leading-tight font-extrabold tabular-nums`}>{formatPesos(totals.online)}</p>
+          <p className="mt-0.5 text-[13px] leading-snug text-[#5C6B5F]">Antes de comisiones</p>
         </Card>
-        <Card>
-          <p className="text-[13px] font-semibold text-[#5C6B5F]">En la entrada</p>
-          <p className="mt-1 text-2xl font-extrabold tabular-nums">{formatPesos(totals.door)}</p>
-          <p className="mt-0.5 text-[13px] text-[#5C6B5F]">Falta cobrar {formatPesos(totals.doorPending)}</p>
+        <Card className="px-4 py-3">
+          <p className="text-[13px] font-bold text-[#4A5A4D]">En la entrada</p>
+          <p className={`${display} text-[22px] leading-tight font-extrabold tabular-nums`}>{formatPesos(totals.door)}</p>
+          <p className="mt-0.5 text-[13px] leading-snug text-[#5C6B5F]">Falta cobrar {formatPesos(totals.doorPending)}</p>
         </Card>
       </div>
 
       {refundsDue > 0 && (
-        <div role="alert" className="flex gap-3 rounded-2xl bg-[#FEE2E2] px-4 py-3 text-[14px] text-[#B91C1C]">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
-          <p>
-            <strong>{refundsDue === 1 ? "Hay 1 devolución pendiente." : `Hay ${refundsDue} devoluciones pendientes.`}</strong>{" "}
-            Se reintenta sola. Revisa que tu cuenta de Mercado Pago tenga saldo.
-          </p>
-        </div>
+        <Notice tone="alert">
+          {refundsDue === 1 ? "Hay 1 devolución pendiente." : `Hay ${refundsDue} devoluciones pendientes.`} Se reintenta sola: revisa que tengas saldo en Mercado Pago.
+        </Notice>
       )}
 
-      <div className="flex items-center justify-between gap-3 px-1 pt-1">
-        <h2 className="text-[13px] font-bold tracking-wide text-[#5C6B5F] uppercase">Cobros en línea</h2>
-        <button
-          type="button"
-          onClick={() => {
-            setLoading(true);
-            void load();
-          }}
-          disabled={loading}
-          className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 text-sm font-bold text-[#2A6B2E] disabled:opacity-60"
+      <div>
+        <SectionTitle
+          action={
+            <Btn
+              size="sm"
+              variant="ghost"
+              disabled={loading}
+              icon={<RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />}
+              onClick={() => {
+                setLoading(true);
+                void load();
+              }}
+            >
+              Actualizar
+            </Btn>
+          }
         >
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-          Actualizar
-        </button>
+          Cobros en línea
+        </SectionTitle>
+        {error && <Notice tone="alert">{error}</Notice>}
+        {list.length > 0 && (
+          <ChipRow>
+            {FILTERS.filter((f) => f === "all" || f === filter || count(f) > 0).map((f) => (
+              <Chip key={f} active={filter === f} onClick={() => setFilter(f)}>
+                {f === "all" ? "Todos" : PAYMENT_STATES[f].label} <span className="ml-1 tabular-nums opacity-70">{count(f)}</span>
+              </Chip>
+            ))}
+          </ChipRow>
+        )}
       </div>
 
-      {error && (
-        <p role="alert" className="rounded-xl bg-[#FEE2E2] px-4 py-3 text-[14px] font-medium text-[#B91C1C]">
-          {error}
-        </p>
-      )}
-
-      {list.length > 0 && (
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
-          {FILTERS.filter((f) => f === "all" || f === filter || count(f) > 0).map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setFilter(f)}
-              aria-pressed={filter === f}
-              className={`h-9 shrink-0 cursor-pointer rounded-full px-3.5 text-sm font-bold whitespace-nowrap transition ${
-                filter === f ? "bg-[#1F4A24] text-white" : "border border-[#DCE8D4] bg-white text-[#2F3D32]"
-              }`}
-            >
-              {f === "all" ? "Todos" : PAYMENT_STATES[f].label} · {count(f)}
-            </button>
-          ))}
-        </div>
-      )}
-
       {payments === null ? (
-        !error && (
-          <div className="space-y-2.5" aria-busy="true">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="skeleton-shimmer h-[72px] rounded-2xl" />
-            ))}
-          </div>
-        )
+        !error && <Skeleton rows={3} className="h-14" />
       ) : shown.length === 0 ? (
-        <Card className="py-10 text-center text-[15px] text-[#5C6B5F]">
+        <Card className="px-5 py-8 text-center text-[15px] text-[#4A5A4D]">
           {list.length > 0
-            ? "No hay cobros con este estado."
+            ? "Casilla vacía: ningún cobro así."
             : tournament.online_payment
-              ? "Todavía nadie abre un pago en línea."
-              : "El cobro en línea está apagado. Actívalo en Ajustes."}
+              ? "Nadie ha movido todavía: sin pagos en línea."
+              : "Cobro en línea apagado. Actívalo en Ajustes."}
         </Card>
       ) : (
-        <ul className="overflow-hidden rounded-2xl border border-[#DCE8D4] bg-white">
-          {shown.map((p) => {
-            const state = PAYMENT_STATES[p.state];
-            return (
-              <li key={p.id} className="border-b border-[#EAF2E4] last:border-b-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReviewNote("");
-                    setSelectedId(p.id);
-                  }}
-                  className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left active:bg-[#F7FBF4]"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-bold">{p.player_name ?? "Jugador"}</span>
-                    <span className="block truncate text-[13px] text-[#5C6B5F]">{when(p.created_at)}</span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="block text-[15px] font-bold tabular-nums">{formatPesos(Number(p.amount))}</span>
-                    <span className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${TONES[state.tone]}`}>
-                      {state.label}
+        <Card className="overflow-hidden p-0">
+          <ul className="divide-y divide-[#EAF2E4]">
+            {shown.map((p) => {
+              const state = PAYMENT_STATES[p.state];
+              return (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReviewNote("");
+                      setSelectedId(p.id);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-3 px-4 py-2 text-left transition hover:bg-[#F9FCF7] active:bg-[#EAF2E4]"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] leading-snug font-bold">{p.player_name ?? "Jugador"}</span>
+                      <span className="block truncate text-[13px] text-[#5C6B5F]">{when(p.created_at)}</span>
                     </span>
-                  </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[#B5C7AC]" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                    <span className="flex shrink-0 flex-col items-end gap-1">
+                      <span className={`${display} text-[15px] leading-none font-bold tabular-nums`}>{formatPesos(Number(p.amount))}</span>
+                      <Badge tone={state.tone}>{state.label}</Badge>
+                    </span>
+                    <ChevronRight className="h-5 w-5 shrink-0 text-[#9DB691]" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
       )}
 
       <Sheet
@@ -191,7 +167,7 @@ export function PaymentsPanel({ tournament, registrations }: { tournament: Tourn
         title={selected?.player_name ?? "Cobro"}
         footer={
           selected && (
-            <Btn size="lg" full loading={reviewing} icon={<RefreshCw className="h-5 w-5" />} onClick={() => void review()}>
+            <Btn variant="dark" size="lg" full loading={reviewing} icon={<RefreshCw className="h-5 w-5" />} onClick={() => void review()}>
               Revisar en Mercado Pago
             </Btn>
           )
@@ -200,35 +176,20 @@ export function PaymentsPanel({ tournament, registrations }: { tournament: Tourn
         {selected && (
           <div className="space-y-4">
             <div>
-              <p className="text-3xl font-extrabold tabular-nums">{formatPesos(Number(selected.amount))}</p>
-              <span
-                className={`mt-2 inline-block rounded-full px-2.5 py-1 text-[13px] font-bold ${TONES[PAYMENT_STATES[selected.state].tone]}`}
-              >
-                {PAYMENT_STATES[selected.state].label}
-              </span>
-              <p className="mt-2 text-[15px] leading-relaxed text-[#5C6B5F]">{PAYMENT_STATES[selected.state].help}</p>
+              <p className={`${display} mb-2 text-[34px] leading-none font-extrabold tabular-nums`}>{formatPesos(Number(selected.amount))}</p>
+              <Badge tone={PAYMENT_STATES[selected.state].tone}>{PAYMENT_STATES[selected.state].label}</Badge>
+              <p className="mt-2.5 text-[15px] leading-relaxed text-[#4A5A4D]">{PAYMENT_STATES[selected.state].help}</p>
             </div>
-            <dl className="divide-y divide-[#EAF2E4] rounded-2xl border border-[#DCE8D4] text-[15px]">
-              {(
-                [
-                  ["Cobro abierto", when(selected.created_at)],
-                  ["Último cambio", selected.state === "waiting" || selected.state === "abandoned" ? null : when(selected.updated_at)],
-                  ["Última revisión", selected.checked_at ? when(selected.checked_at) : null],
-                  ["Operación", selected.operation],
-                ] as [string, string | null][]
-              )
-                .filter(([, v]) => v)
-                .map(([k, v]) => (
-                  <div key={k} className="flex items-center justify-between gap-4 px-4 py-3">
-                    <dt className="shrink-0 text-[#5C6B5F]">{k}</dt>
-                    <dd className="min-w-0 text-right font-semibold break-all tabular-nums">{v}</dd>
-                  </div>
-                ))}
-            </dl>
+            <DataList
+              rows={[
+                ["Cobro abierto", when(selected.created_at)],
+                ["Último cambio", selected.state === "waiting" || selected.state === "abandoned" ? null : when(selected.updated_at)],
+                ["Última revisión", selected.checked_at ? when(selected.checked_at) : null],
+                ["Operación", selected.operation],
+              ]}
+            />
             {reviewNote && (
-              <p role="status" className="rounded-xl bg-[#F3F8EF] px-4 py-3 text-[14px] text-[#2F3D32]">
-                {reviewNote}
-              </p>
+              <Notice tone="muted">{reviewNote}</Notice>
             )}
           </div>
         )}

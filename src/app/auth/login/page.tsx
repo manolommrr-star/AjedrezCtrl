@@ -51,10 +51,10 @@ function LoginPageContent() {
 
   return (
     <AuthLayout
-      title="Inicia sesión"
-      subtitle="Entra a tu panel para administrar tu torneo."
+      title="Te toca mover"
+      subtitle="Inicia sesión y sigue con tu torneo."
     >
-      <form method="post" onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
+      <form method="post" onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-5">
         {message && <AuthAlert tone="success">{message}</AuthAlert>}
         {errorParam && !error && <AuthAlert tone="error">{authErrorMessage({ message: errorParam })}</AuthAlert>}
         {error && <AuthAlert tone="error">{error}</AuthAlert>}
@@ -74,7 +74,7 @@ function LoginPageContent() {
           label="Contraseña"
           autoComplete="current-password"
           action={
-            <Link href="/auth/forgot-password" className="text-[13px] font-semibold text-[#2A6B2E]">
+            <Link href="/auth/forgot-password" className="text-[13px] font-bold text-[#2A6B2E] underline-offset-4 hover:underline">
               ¿La olvidaste?
             </Link>
           }
@@ -85,8 +85,8 @@ function LoginPageContent() {
         </Btn>
       </form>
 
-      <p className="mt-6 rounded-xl bg-white px-4 py-3 text-[13px] leading-relaxed text-[#5C6B5F]">
-        ¿Compraste un boleto? No necesitas cuenta: entra a la página del torneo con el correo que usaste.
+      <p className="mt-8 px-1 text-sm leading-relaxed text-[#4A5A4D]">
+        ¿Compraste un boleto? Entra a la página del torneo con tu correo, sin cuenta.
       </p>
     </AuthLayout>
   );
@@ -94,7 +94,7 @@ function LoginPageContent() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-dvh bg-[#1F4A24]" />}>
+    <Suspense fallback={<div className="min-h-dvh bg-[#F3F8EF]" />}>
       <LoginPageContent />
     </Suspense>
   );

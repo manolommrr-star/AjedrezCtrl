@@ -8,36 +8,22 @@ export function ToastContainer({ toasts }: { toasts: ToastMessage[] }) {
 
   return (
     <div
-      className="fixed inset-x-4 bottom-20 z-50 flex flex-col gap-2.5 sm:inset-x-auto sm:right-6 sm:bottom-6"
+      className="pointer-events-none fixed inset-x-4 bottom-[calc(80px+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2.5 lg:inset-x-auto lg:right-8 lg:bottom-8 lg:items-end"
       aria-live="polite"
     >
       {toasts.map((toast) => {
-        const isSuccess = toast.type === "success";
+        const ok = toast.type === "success";
         return (
           <div
             key={toast.id}
-            className={`flex w-full items-center gap-2.5 rounded-xl border border-[#DCE8D4] bg-white px-4 py-3 shadow-lg sm:min-w-[300px] sm:max-w-[400px] ${
-              isSuccess
-                ? "border-l-4 border-l-[#81B64C]"
-                : "border-l-4 border-l-[#DC2626]"
+            className={`rise flex max-w-[420px] items-center gap-3 rounded-[28px] py-2.5 pr-5 pl-2.5 shadow-[0_10px_24px_-6px_rgb(20_33_12/0.45)] ${
+              ok ? "bg-[#14210C] text-white" : "bg-[#B91C1C] text-white"
             }`}
           >
-            <div
-              className={`grid h-6 w-6 shrink-0 place-items-center rounded-full ${
-                isSuccess
-                  ? "bg-[#E6F2DE] text-[#2A6B2E]"
-                  : "bg-[#FEE2E2] text-[#DC2626]"
-              }`}
-            >
-              {isSuccess ? (
-                <Check className="h-3.5 w-3.5" strokeWidth={3} />
-              ) : (
-                <AlertCircle className="h-3.5 w-3.5" strokeWidth={2.5} />
-              )}
-            </div>
-            <span className="text-[13px] font-medium text-[#1C2B1F]">
-              {toast.message}
+            <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${ok ? "bg-[#81B64C] text-[#14210C]" : "bg-white text-[#B91C1C]"}`}>
+              {ok ? <Check className="h-5 w-5" strokeWidth={3} /> : <AlertCircle className="h-5 w-5" strokeWidth={2.5} />}
             </span>
+            <span className="text-[15px] leading-snug font-semibold">{toast.message}</span>
           </div>
         );
       })}

@@ -16,15 +16,15 @@ export interface OnlinePayment {
 }
 
 export const PAYMENT_STATES: Record<PaymentState, { label: string; help: string; tone: "ok" | "wait" | "alert" | "muted" }> = {
-  approved: { label: "Cobrado", tone: "ok", help: "Mercado Pago confirmó el pago y el boleto está activo." },
-  waiting: { label: "Esperando pago", tone: "wait", help: "El jugador abrió el pago y aún no lo termina. Su lugar sigue apartado." },
+  approved: { label: "Cobrado", tone: "ok", help: "Pago confirmado y boleto activo." },
+  waiting: { label: "Esperando pago", tone: "wait", help: "Es su turno: abrió el pago y aún no lo termina. Su lugar sigue apartado." },
   refund_due: {
     label: "Devolución pendiente",
     tone: "alert",
-    help: "El jugador pagó cuando su lugar ya no estaba apartado. El dinero se le debe devolver.",
+    help: "Pagó cuando ya se le había acabado el tiempo. Hay que devolverle el dinero.",
   },
   refunded: { label: "Devuelto", tone: "muted", help: "El dinero regresó al jugador." },
-  abandoned: { label: "Sin completar", tone: "muted", help: "El jugador no terminó el pago a tiempo. No se le cobró nada." },
+  abandoned: { label: "Sin completar", tone: "muted", help: "Se le cayó la bandera: no pagó a tiempo. No se le cobró nada." },
 };
 
 /** Pesos, con centavos solo si los hay. */

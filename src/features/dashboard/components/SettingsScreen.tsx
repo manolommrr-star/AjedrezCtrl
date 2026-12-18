@@ -1,12 +1,12 @@
 "use client";
 
-import { BarChart3, ExternalLink, LogOut, Mail, ShieldCheck } from "lucide-react";
+import { BarChart3, LogOut, ShieldCheck } from "lucide-react";
 import { useMemo, useState } from "react";
-import { absoluteUrl, tournamentPath } from "@/core/lib/routes";
 import type { Registration, Tournament } from "@/core/types/supabase";
 import { MercadoPagoCard } from "@/features/payments/MercadoPagoCard";
 import { isActiveRegistration } from "@/features/registrations/lib/table-utils";
-import { Btn, Card, Progress, SectionTitle, formatMoney, initials } from "@/features/dashboard/components/ui";
+import { Avatar, Btn, Card, Disc, Progress, SectionTitle, formatMoney } from "@/features/dashboard/components/ui";
+import { display } from "@/shared/components/ui/brand";
 
 const DAYS = 14;
 
@@ -39,19 +39,21 @@ function SalesByDay({ registrations }: { registrations: Registration[] }) {
   return (
     <Card>
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[15px] font-bold">Ventas por día</p>
-        <p className="shrink-0 text-[13px] text-[#5C6B5F]">Últimos {DAYS} días · {total}</p>
+        <h3 className={`${display} text-base font-bold`}>Ventas por día</h3>
+        <p className="shrink-0 text-[13px] text-[#5C6B5F]">
+          <strong className="text-[#1C2B1F]">{total}</strong> en {DAYS} días
+        </p>
       </div>
       <p className="mt-0.5 h-5 text-[13px] text-[#2F3D32]" aria-live="polite">
         {active ? (
           <>
-            <span className="font-bold">{active.count}</span> {active.count === 1 ? "boleto" : "boletos"} · {label(active.date)}
+            <span className="font-bold">{active.count}</span> {active.count === 1 ? "boleto" : "boletos"}, {label(active.date)}
           </>
         ) : (
-          <span className="text-[#5C6B5F]">Toca una barra para ver el día</span>
+          <span className="text-[#5C6B5F]">Toca una barra</span>
         )}
       </p>
-      <div className="mt-2 flex h-32 items-end gap-[2px] border-b border-[#C9DABD]" aria-hidden>
+      <div className="mt-2 flex h-20 items-end gap-[3px] border-b-2 border-[#DCE8D4]" aria-hidden>
         {days.map((d, i) => (
           <button
             key={d.key}
@@ -63,19 +65,19 @@ function SalesByDay({ registrations }: { registrations: Registration[] }) {
             className="flex h-full flex-1 cursor-pointer items-end"
           >
             <span
-              className={`block w-full rounded-t-[4px] transition-colors ${
-                hover === i ? "bg-[#2A6B2E]" : "bg-[#81B64C]"
+              className={`block w-full rounded-t-[6px] transition-colors ${
+                hover === i ? "bg-[#1F4A24]" : "bg-[#81B64C]"
               }`}
               style={{ height: d.count ? `${Math.max(4, (d.count / max) * 100)}%` : 0 }}
             />
           </button>
         ))}
       </div>
-      <div className="mt-1.5 flex justify-between text-[11px] text-[#5C6B5F]" aria-hidden>
+      <div className="mt-1 flex justify-between text-[11px] text-[#5C6B5F]" aria-hidden>
         <span>{label(days[0].date)}</span>
         <span>Hoy</span>
       </div>
-      <table className="sr-only">
+      <div className="sr-only"><table>
         <caption>Boletos vendidos por día, últimos {DAYS} días</caption>
         <thead>
           <tr>
@@ -91,7 +93,7 @@ function SalesByDay({ registrations }: { registrations: Registration[] }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </Card>
   );
 }
@@ -129,39 +131,35 @@ function Metrics({ tournament, registrations }: { tournament: Tournament; regist
   const tiles: [string, string, string | null, string?][] = [
     ["Vendidos", `${m.sold} / ${m.capacity}`, `${m.occupancy}% del cupo`],
     ["Cobrado", formatMoney(m.paid), null, "text-[#2A6B2E]"],
-    ["Por cobrar", formatMoney(m.owed), m.owed > 0 ? (tournament.online_payment ? "Boletos sin pagar" : "En la entrada") : "Nada pendiente", m.owed > 0 ? "text-[#92400E]" : undefined],
+    ["Por cobrar", formatMoney(m.owed), m.owed > 0 ? (tournament.online_payment ? "Boletos sin pagar" : "En la entrada") : "Cuentas en tablas", m.owed > 0 ? "text-[#92400E]" : undefined],
     ["Llegaron", `${m.arrived}`, `${m.arrivedPct}% de los inscritos`],
   ];
 
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3">
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2">
         {tiles.map(([k, v, sub, tone]) => (
-          <div key={k} className="rounded-2xl border border-[#DCE8D4] bg-white p-4">
-            <p className="text-[13px] font-semibold text-[#5C6B5F]">{k}</p>
-            <p className={`mt-1 text-2xl font-extrabold tracking-tight ${tone ?? ""}`}>{v}</p>
-            {sub && <p className="text-[12px] text-[#5C6B5F]">{sub}</p>}
-          </div>
+          <Card key={k} className="px-4 py-3">
+            <p className="text-[13px] font-bold text-[#4A5A4D]">{k}</p>
+            <p className={`${display} mt-0.5 text-[22px] leading-none font-extrabold tabular-nums ${tone ?? ""}`}>{v}</p>
+            {sub && <p className="mt-1 text-xs leading-snug text-[#5C6B5F]">{sub}</p>}
+          </Card>
         ))}
       </div>
 
       <SalesByDay registrations={registrations} />
 
-      <Card className="divide-y divide-[#EAF2E4] p-0">
-        <p className="px-4 pt-3.5 pb-2 text-[15px] font-bold">Ventas por categoría</p>
+      <Card className="space-y-2 p-4">
+        <h3 className={`${display} text-base font-bold`}>Ventas por categoría</h3>
         {m.categories.map((c) => {
           const total = c.spots_total || 0;
           return (
-            <div key={c.id} className="px-4 py-3">
-              <div className="flex items-baseline justify-between gap-3 text-[14px]">
-                <span className="min-w-0 truncate font-semibold">{c.name}</span>
-                <span className="shrink-0 text-[#2F3D32]">
-                  {c.sold} de {total} · {formatMoney(c.price_mxn)}
-                </span>
-              </div>
-              <div className="mt-1.5">
-                <Progress value={c.sold} max={total} />
-              </div>
+            <div key={c.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_3.75rem] items-center gap-3 text-[13px]">
+              <span className="truncate font-bold">{c.name}</span>
+              <Progress value={c.sold} max={total} />
+              <span className="text-right text-[#4A5A4D] tabular-nums">
+                {c.sold} de {total}
+              </span>
             </div>
           );
         })}
@@ -188,88 +186,63 @@ export function SettingsScreen({
   const published = tournament?.status === "Publicado";
 
   return (
-    <div className="space-y-6">
-      <div>
-        <SectionTitle>Métricas</SectionTitle>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6 lg:items-start">
+      <section className="min-w-0">
+        <SectionTitle>Cómo va la partida</SectionTitle>
         {tournament && published ? (
           <Metrics tournament={tournament} registrations={registrations} />
         ) : (
-          <Card className="flex items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#E6F2DE] text-[#2A6B2E]">
-              <BarChart3 className="h-5 w-5" />
-            </span>
-            <p className="text-[14px] leading-snug text-[#5C6B5F]">
-              Cuando publiques tu torneo, aquí verás ventas por día, lo cobrado, lo que falta por cobrar y la asistencia.
+          <Card className="flex items-center gap-3 p-4">
+            <Disc>
+              <BarChart3 />
+            </Disc>
+            <p className="text-sm leading-snug text-[#4A5A4D]">
+              Publica tu torneo y aquí seguirás ventas, cobros y llegadas, jugada por jugada.
             </p>
           </Card>
         )}
-      </div>
+      </section>
 
-      <div>
-        <SectionTitle>Mercado Pago</SectionTitle>
-        <MercadoPagoCard tournament={tournament} onChanged={onTournamentChanged} />
-      </div>
+      <div className="min-w-0 space-y-4">
+        <section>
+          <SectionTitle>Mercado Pago</SectionTitle>
+          <MercadoPagoCard tournament={tournament} onChanged={onTournamentChanged} />
+        </section>
 
-      <div>
-        <SectionTitle>Cuenta</SectionTitle>
-        <Card className="space-y-4">
-          <div className="flex items-center gap-3">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#81B64C] font-bold text-[#14210C]">
-              {initials(user.name)}
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-[17px] font-bold">{user.name}</span>
-              <span className="flex items-center gap-1.5 truncate text-sm text-[#5C6B5F]">
-                <Mail className="h-4 w-4 shrink-0" />
-                {user.email}
+        <section>
+          <SectionTitle>Cuenta</SectionTitle>
+          <Card className="space-y-3 p-4">
+            <div className="flex items-center gap-3">
+              <Avatar name={user.name} active />
+              <span className="min-w-0">
+                <span className={`${display} block truncate text-base leading-tight font-bold`}>{user.name}</span>
+                <span className="block truncate text-[13px] text-[#5C6B5F]">{user.email}</span>
               </span>
-            </span>
-          </div>
-          {tournament && (
-            <div className="flex items-center gap-3 rounded-xl bg-[#F3F8EF] px-3.5 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-[12px] font-semibold text-[#5C6B5F]">Página de compra</p>
-                <p className="truncate font-mono text-[13px] text-[#2F3D32]">{tournamentPath(tournament.slug)}</p>
-              </div>
-              {published ? (
-                <a
-                  href={absoluteUrl(tournamentPath(tournament.slug))}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#DCE8D4] bg-white px-3 text-sm font-bold active:bg-[#F3F8EF]"
-                >
-                  Abrir
-                  <ExternalLink className="h-4 w-4" />
-                </a>
-              ) : (
-                <span className="shrink-0 rounded-full bg-white px-3 py-1 text-[12px] font-bold text-[#5C6B5F]">Sin publicar</span>
-              )}
             </div>
-          )}
-          <p className="flex items-start gap-2 text-[13px] leading-relaxed text-[#5C6B5F]">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#2A6B2E]" />
-            Esta cuenta es solo para organizar. Los compradores entran con su correo y nunca ven este panel.
-          </p>
-        </Card>
+            <p className="flex items-start gap-2.5 text-[13px] leading-snug text-[#5C6B5F]">
+              <ShieldCheck className="h-5 w-5 shrink-0 text-[#2A6B2E]" />
+              Este lado del tablero es solo tuyo: los compradores nunca ven el panel.
+            </p>
+            <Btn
+              variant="danger"
+              size="lg"
+              full
+              loading={signingOut}
+              icon={<LogOut className="h-5 w-5" />}
+              onClick={async () => {
+                setSigningOut(true);
+                try {
+                  await onSignOut();
+                } finally {
+                  setSigningOut(false);
+                }
+              }}
+            >
+              Cerrar sesión
+            </Btn>
+          </Card>
+        </section>
       </div>
-
-      <Btn
-        variant="danger"
-        size="lg"
-        full
-        loading={signingOut}
-        icon={<LogOut className="h-5 w-5" />}
-        onClick={async () => {
-          setSigningOut(true);
-          try {
-            await onSignOut();
-          } finally {
-            setSigningOut(false);
-          }
-        }}
-      >
-        Cerrar sesión
-      </Btn>
     </div>
   );
 }

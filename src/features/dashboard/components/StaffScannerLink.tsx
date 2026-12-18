@@ -4,7 +4,9 @@ import { ChevronDown, Copy, ExternalLink, Link2, Link2Off, MessageCircle, QrCode
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/core/supabase/client";
-import { Btn, Card } from "@/features/dashboard/components/ui";
+import { Badge, Btn, Card, Disc, Notice, btnClass } from "@/features/dashboard/components/ui";
+import { display } from "@/shared/components/ui/brand";
+import { whatsappUrl } from "@/shared/lib/share-file";
 import {
   checkinLinkUrl,
   disableCheckinLink,
@@ -67,7 +69,7 @@ export function StaffScannerLink({ tournamentId, tournamentName }: { tournamentI
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      setError("No se pudo copiar. Mantén presionado el enlace para copiarlo.");
+      setError("No se copió. Mantén presionado el enlace.");
     }
   };
 
@@ -86,73 +88,60 @@ export function StaffScannerLink({ tournamentId, tournamentName }: { tournamentI
   // Con el enlace ya creado, la tarjeta se reduce a una línea para dejar espacio a la lista.
   if (loaded && token && !expanded && !error) {
     return (
-      <Card className="flex items-center gap-2 py-3">
+      <Card className="flex items-center gap-2 p-2.5">
         <button
           type="button"
           onClick={() => setExpanded(true)}
           aria-expanded={false}
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
         >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#E6F2DE] text-[#2A6B2E]">
-            <QrCode className="h-5 w-5" />
-          </span>
+          <Disc>
+            <QrCode />
+          </Disc>
           <span className="min-w-0">
-            <span className="block truncate text-[15px] font-extrabold">Escáner activo</span>
-            <span className="flex items-center gap-0.5 text-[12px] text-[#5C6B5F]">
+            <span className={`${display} block text-[15px] leading-tight font-bold`}>Escáner activo</span>
+            <span className="flex items-center gap-0.5 text-[13px] text-[#4A5A4D]">
               Opciones
-              <ChevronDown className="h-3.5 w-3.5" />
+              <ChevronDown className="h-4 w-4" />
             </span>
           </span>
         </button>
-        <a
-          href={url}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#81B64C] px-3 text-sm font-bold text-[#14210C] active:bg-[#6A9A3D]"
-        >
-          <ExternalLink className="h-4 w-4" />
+        <a href={url} target="_blank" rel="noreferrer" className={btnClass("primary", "sm", "min-h-10 shrink-0")}>
           Abrir
         </a>
         <button
           type="button"
           onClick={() => void share()}
           aria-label="Compartir escáner"
-          className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-xl border border-[#DCE8D4] active:bg-[#F3F8EF]"
+          className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-full border-2 border-[#DCE8D4] text-[#1F4A24] transition hover:border-[#B3D19F] active:scale-95"
         >
-          <Share2 className="h-4 w-4" />
+          <Share2 className="h-[18px] w-[18px]" />
         </button>
       </Card>
     );
   }
 
   return (
-    <Card className="space-y-4">
+    <Card className="space-y-3 p-4">
       <div className="flex items-start gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#E6F2DE] text-[#2A6B2E]">
-          <QrCode className="h-5 w-5" />
-        </span>
+        <Disc>
+          <QrCode />
+        </Disc>
         <div className="min-w-0">
-          <p className="flex items-center gap-2 text-[17px] font-extrabold">
+          <p className={`${display} flex flex-wrap items-center gap-2 text-lg leading-tight font-bold`}>
             Escáner de boletos
-            {token && (
-              <span className="rounded-full bg-[#E6F2DE] px-2 py-0.5 text-[11px] font-bold text-[#2A6B2E]">Activo</span>
-            )}
+            {token && <Badge tone="ok">Activo</Badge>}
           </p>
-          <p className="mt-0.5 text-[14px] leading-snug text-[#5C6B5F]">
-            Se abre con un enlace en cualquier celular, sin cuenta. Quien lo tenga solo puede escanear boletos y marcar
-            llegadas: no ve correos, teléfonos ni CURP.
+          <p className="mt-1 text-[13px] leading-snug text-[#4A5A4D]">
+            La torre de la puerta: un enlace para tu staff, sin cuenta. Solo escanea boletos; no ve correos, teléfonos ni CURP.
           </p>
         </div>
       </div>
 
-      {error && (
-        <p role="alert" className="rounded-xl bg-[#FEE2E2] px-4 py-3 text-sm font-medium text-[#B91C1C]">
-          {error}
-        </p>
-      )}
+      {error && <Notice tone="alert">{error}</Notice>}
 
       {!loaded ? (
-        <div className="skeleton-shimmer h-14 rounded-2xl" />
+        <div className="skeleton-shimmer h-12 rounded-full" />
       ) : !token ? (
         <Btn variant="primary" size="lg" full loading={busy === "create"} icon={<Link2 className="h-5 w-5" />} onClick={() => void run("create")}>
           Generar escáner
@@ -163,40 +152,37 @@ export function StaffScannerLink({ tournamentId, tournamentName }: { tournamentI
             href={url}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-[#81B64C] text-base font-bold text-[#14210C] active:bg-[#6A9A3D]"
+            className={btnClass("primary", "lg", "w-full")}
           >
             <ExternalLink className="h-5 w-5" />
             Abrir escáner
           </a>
-          <div className="rounded-xl border border-[#DCE8D4] bg-[#F3F8EF] px-3 py-2.5 font-mono text-[12px] break-all text-[#2F3D32] select-all">
+          <div className="rounded-[20px] bg-[#F3F8EF] px-4 py-3 font-mono text-[12px] leading-relaxed break-all text-[#2F3D32] select-all">
             {url}
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            <Btn size="sm" icon={<Share2 className="h-4 w-4" />} onClick={() => void share()}>
-              Compartir
-            </Btn>
-            <Btn size="sm" icon={<Copy className="h-4 w-4" />} onClick={() => void copy()}>
-              {copied ? "¡Listo!" : "Copiar"}
+          <div className="grid grid-cols-2 gap-3">
+            <Btn icon={<Copy className="h-5 w-5" />} onClick={() => void copy()}>
+              {copied ? "¡Copiado!" : "Copiar"}
             </Btn>
             <a
-              href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+              href={whatsappUrl(shareText)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3 text-sm font-bold text-white active:opacity-90"
+              className={btnClass("whatsapp")}
             >
-              <MessageCircle className="h-4 w-4" />
+              <MessageCircle className="h-5 w-5" />
               WhatsApp
             </a>
           </div>
 
           {confirm ? (
-            <div className="rounded-xl bg-[#FFF7E0] p-3">
-              <p className="text-sm text-[#5C4400]">
+            <div className="rounded-[20px] bg-[#FEF3C7] p-4">
+              <p className="text-sm leading-snug font-semibold text-[#92400E]">
                 {confirm === "reset"
-                  ? "El enlace actual dejará de funcionar y tendrás que compartir el nuevo."
-                  : "Nadie podrá usar el enlace actual. Puedes generar otro cuando quieras."}
+                  ? "El enlace actual dejará de servir. Tendrás que compartir el nuevo."
+                  : "El enlace dejará de servir. Puedes generar otro cuando quieras."}
               </p>
-              <div className="mt-3 grid grid-cols-2 gap-2">
+              <div className="mt-3 grid grid-cols-2 gap-2.5">
                 <Btn size="sm" onClick={() => setConfirm(null)}>
                   Cancelar
                 </Btn>
@@ -206,7 +192,7 @@ export function StaffScannerLink({ tournamentId, tournamentName }: { tournamentI
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-2 border-t border-[#EAF2E4] pt-3">
+            <div className="flex flex-wrap justify-center gap-1 border-t-2 border-dashed border-[#DCE8D4] pt-3">
               <Btn size="sm" variant="ghost" onClick={() => setExpanded(false)}>
                 Ocultar
               </Btn>

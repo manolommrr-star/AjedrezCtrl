@@ -6,8 +6,11 @@ import {
   CreateTournamentCard,
   type TournamentFormPayload,
 } from "@/features/tournaments/components/CreateTournamentCard";
-import { DashboardShell, BrandMark } from "@/features/dashboard/components/DashboardShell";
-import { DraftHome, EmptyTournament, PublishedHome } from "@/features/dashboard/components/TournamentHome";
+import { AuthLayout } from "@/features/auth/AuthLayout";
+import { DashboardShell } from "@/features/dashboard/components/DashboardShell";
+import { Skeleton, btnClass } from "@/features/dashboard/components/ui";
+import { BrandMark } from "@/shared/components/ui/brand";
+import { DraftHome, EmptyTournament, PublishedHome, TournamentHero } from "@/features/dashboard/components/TournamentHome";
 import { PlayersScreen } from "@/features/dashboard/components/PlayersScreen";
 import { AttendanceScreen } from "@/features/dashboard/components/AttendanceScreen";
 import { PastTournaments } from "@/features/dashboard/components/PastTournaments";
@@ -25,34 +28,25 @@ const TITLES: Record<DashboardSection, string> = {
 
 function SignedOutScreen() {
   return (
-    <div className="flex min-h-dvh flex-col bg-[#1F4A24] px-6 pt-[max(env(safe-area-inset-top),24px)] pb-[max(env(safe-area-inset-bottom),24px)] text-white">
-      <BrandMark />
-      <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center">
-        <h1 className="text-3xl leading-tight font-extrabold tracking-tight">Organiza tu torneo desde el celular</h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-[#C6DDB8]">
-          Vende boletos con QR, revisa quién compró y registra la llegada de cada jugador el día del torneo.
-        </p>
-        <div className="mt-8 grid gap-3">
-          <Link
-            href="/auth/login"
-            className="inline-flex min-h-14 items-center justify-center rounded-2xl bg-[#81B64C] text-base font-bold text-[#14210C] active:bg-[#6A9A3D]"
-          >
-            Iniciar sesión
-          </Link>
-        </div>
-      </div>
-    </div>
+    <AuthLayout
+      title="Tu torneo, jugada por jugada"
+      subtitle="Vende boletos, recibe a tus jugadores y manda los pareos, todo desde el celular."
+    >
+      <Link href="/auth/login" className={btnClass("primary", "lg", "w-full")}>
+        Iniciar sesión
+      </Link>
+      <p className="mt-8 px-1 text-sm leading-relaxed text-[#4A5A4D]">
+        ¿Compraste un boleto? Entra a la página del torneo con tu correo, sin cuenta.
+      </p>
+    </AuthLayout>
   );
 }
 
 function LoadingScreen() {
   return (
     <div className="grid min-h-dvh place-items-center bg-[#1F4A24] text-white">
-      <div className="flex flex-col items-center gap-4">
+      <div className="waiting" role="status" aria-label="Cargando">
         <BrandMark />
-        <div className="h-1 w-24 overflow-hidden rounded-full bg-white/10">
-          <div className="skeleton-shimmer h-full w-full" />
-        </div>
       </div>
     </div>
   );
@@ -187,24 +181,14 @@ function SellerDashboardContent() {
     activeNav === "torneos" &&
     ((isEditingTournament && activeTournament) || (flowState === "idle" && creating));
 
-  const subtitle =
-    activeNav === "torneos" || !activeTournament
-      ? activeTournament && !showForm
-        ? activeTournament.status === "Publicado"
-          ? "Venta abierta"
-          : "Borrador"
-        : null
-      : activeTournament.name;
+  const subtitle = activeNav !== "torneos" && activeTournament ? activeTournament.name : null;
+  const showHero = activeNav === "torneos" && activeTournament && !dataLoading && !showForm;
 
   let content: ReactNode = null;
   if (activeNav === "torneos") {
     if (dataLoading) {
       content = (
-        <div className="space-y-4" aria-busy="true">
-          <div className="skeleton-shimmer h-40 rounded-3xl" />
-          <div className="skeleton-shimmer h-28 rounded-2xl" />
-          <div className="skeleton-shimmer h-28 rounded-2xl" />
-        </div>
+        <Skeleton rows={3} className="h-16" />
       );
     } else if (showForm) {
       content = (
@@ -226,7 +210,6 @@ function SellerDashboardContent() {
         <DraftHome
           tournament={activeTournament}
           onEdit={() => setIsEditingTournament(true)}
-          onPublish={publishActiveTournament}
           onDelete={async (id) => {
             const ok = await deleteActiveTournament(id);
             if (ok) setCreating(false);
@@ -240,7 +223,6 @@ function SellerDashboardContent() {
           tournament={activeTournament}
           registrations={registrations}
           onEdit={() => setIsEditingTournament(true)}
-          onUnpublish={unpublishActiveTournament}
           onFinish={finishActiveTournament}
           onOpenPlayers={() => navigate("administracion")}
           onOpenScanner={() => navigate("asistencia")}
@@ -294,6 +276,11 @@ function SellerDashboardContent() {
         onNavigate={navigate}
         title={showForm ? (isEditingTournament ? "Editar torneo" : "Nuevo torneo") : TITLES[activeNav]}
         subtitle={subtitle}
+        hero={
+          showHero ? (
+            <TournamentHero tournament={activeTournament} onPublish={publishActiveTournament} onPause={unpublishActiveTournament} />
+          ) : undefined
+        }
         user={{ name: activeUser.name, email: activeUser.email }}
         onSignOut={handleSignOut}
         playersCount={registrations.length}

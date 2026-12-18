@@ -4,7 +4,9 @@ import { ChevronDown, Minus, Plus, Save, Trash2 } from "lucide-react";
 import { useMemo, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { slugifyTournamentName } from "@/features/tournaments/services/tournaments-store";
 import type { AgeFilterPreset, SellerTournamentCategory, Tournament } from "@/core/types/supabase";
-import { ActionBar, Btn, Card, SectionTitle, inputClass, labelClass } from "@/features/dashboard/components/ui";
+import { ActionBar, Btn, Card, Chip, Notice, SectionTitle, Select, labelClass } from "@/features/dashboard/components/ui";
+import { PIECES, display, fieldClass } from "@/shared/components/ui/brand";
+import { Rook } from "@/shared/components/ui/chess-pieces";
 
 export interface TournamentFormPayload {
   name: string;
@@ -35,7 +37,7 @@ interface CreateTournamentCardProps {
 }
 
 const AGE_FILTER_OPTIONS: { value: string; label: string; minAge?: number; maxAge?: number }[] = [
-  { value: "Libre", label: "Libre (todas las edades)" },
+  { value: "Libre", label: "Libre" },
   { value: "Sub-20", label: "Sub-20", maxAge: 20 },
   { value: "Sub-18", label: "Sub-18", maxAge: 18 },
   { value: "Sub-16", label: "Sub-16", maxAge: 16 },
@@ -107,13 +109,13 @@ function Field({ label, htmlFor, children, hint }: { label: string; htmlFor: str
         {label}
       </label>
       {children}
-      {hint && <p className="mt-1 text-[12px] text-[#5C6B5F]">{hint}</p>}
+      {hint && <p className="mt-1.5 px-1 text-[13px] text-[#5C6B5F]">{hint}</p>}
     </div>
   );
 }
 
 /**
- * Formulario de crear / editar torneo, mobile-first: una columna, campos de 48px,
+ * Formulario de crear / editar torneo, mobile-first: una columna, campos de 56px,
  * chips para opciones frecuentes y botón de guardar fijo abajo.
  */
 export function CreateTournamentCard({
@@ -185,20 +187,20 @@ export function CreateTournamentCard({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
-      setFormError("Escribe el nombre del torneo.");
+      setFormError("Tu torneo necesita un nombre.");
       return;
     }
     if (!venue.trim() && modality !== "Online") {
-      setFormError("Escribe el lugar donde se juega.");
+      setFormError("¿Dónde se juega? Escribe el lugar.");
       return;
     }
     const startDate = datetime.slice(0, 10);
     if (endDate && endDate < startDate) {
-      setFormError("La fecha de fin no puede ser antes del inicio.");
+      setFormError("Jugada ilegal: termina antes de empezar. Revisa las fechas.");
       return;
     }
     if (categories.some((c) => c.spotsTaken > c.spotsTotal)) {
-      setFormError("Una categoría tiene menos lugares que boletos ya vendidos.");
+      setFormError("Jugada ilegal: una categoría tiene menos lugares que boletos vendidos.");
       return;
     }
     setFormError(null);
@@ -225,23 +227,12 @@ export function CreateTournamentCard({
     });
   }
 
-  const chip = (active: boolean) =>
-    `min-h-11 cursor-pointer rounded-xl px-3 text-sm font-bold transition ${
-      active ? "bg-[#1F4A24] text-white" : "border border-[#DCE8D4] bg-white text-[#2F3D32] active:bg-[#F3F8EF]"
-    }`;
-
   return (
-    <form id="tournament-form" onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-5">
-      <div className="px-1">
-        <p className="truncate text-[13px] text-[#5C6B5F]">
-          Página de compra: <span className="font-mono">/torneos/{previewSlug}</span>
-        </p>
-      </div>
-
+    <form id="tournament-form" onSubmit={(e) => void handleSubmit(e)} noValidate className="mx-auto max-w-2xl space-y-5">
       {/* ------------------------------ Lo básico ------------------------------ */}
       <div>
-        <SectionTitle>Lo básico</SectionTitle>
-        <Card className="space-y-4">
+        <SectionTitle>La apertura</SectionTitle>
+        <Card className="space-y-3.5 p-4">
           <Field label="Nombre del torneo" htmlFor="t-name">
             <input
               ref={nameInputRef}
@@ -250,8 +241,9 @@ export function CreateTournamentCard({
               onChange={(e) => setName(e.target.value)}
               placeholder="Ej. Abierto de Primavera 2027"
               autoCapitalize="words"
-              className={inputClass}
+              className={fieldClass}
             />
+            <p className="mt-1 truncate px-1 text-xs text-[#5C6B5F]">Enlace: /torneos/?t={previewSlug}</p>
           </Field>
           <Field label="Fecha y hora de inicio" htmlFor="t-datetime">
             <input
@@ -259,16 +251,16 @@ export function CreateTournamentCard({
               type="datetime-local"
               value={datetime}
               onChange={(e) => setDatetime(e.target.value)}
-              className={inputClass}
+              className={fieldClass}
             />
           </Field>
           <div>
             <p className={labelClass}>Modalidad</p>
             <div className="grid grid-cols-3 gap-2">
               {MODALITIES.map((m) => (
-                <button key={m} type="button" aria-pressed={modality === m} onClick={() => setModality(m)} className={chip(modality === m)}>
+                <Chip key={m} active={modality === m} onClick={() => setModality(m)} className="px-1">
                   {m}
-                </button>
+                </Chip>
               ))}
             </div>
           </div>
@@ -278,7 +270,7 @@ export function CreateTournamentCard({
               value={venue}
               onChange={(e) => setVenue(e.target.value)}
               placeholder={modality === "Online" ? "Ej. Lichess" : "Ej. Casa de la Cultura, Puebla"}
-              className={inputClass}
+              className={fieldClass}
             />
           </Field>
           <Field label="Organiza" htmlFor="t-organizer">
@@ -287,7 +279,7 @@ export function CreateTournamentCard({
               value={organizer}
               onChange={(e) => setOrganizer(e.target.value)}
               placeholder="Tu nombre o el de tu club"
-              className={inputClass}
+              className={fieldClass}
             />
           </Field>
         </Card>
@@ -295,24 +287,23 @@ export function CreateTournamentCard({
 
       {/* ------------------------------- Formato ------------------------------- */}
       <div>
-        <SectionTitle>Formato</SectionTitle>
-        <Card className="space-y-4">
+        <SectionTitle>El reloj y las rondas</SectionTitle>
+        <Card className="space-y-3.5 p-4">
           <div>
             <p className={labelClass}>Ritmo de juego</p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="flex flex-wrap gap-2">
               {TIME_CONTROLS.map((t) => (
-                <button key={t} type="button" aria-pressed={timeControl === t} onClick={() => setTimeControl(t)} className={chip(timeControl === t)}>
+                <Chip key={t} active={timeControl === t} onClick={() => setTimeControl(t)} className="grow px-3">
                   {t}
-                </button>
+                </Chip>
               ))}
-              <button
-                type="button"
-                aria-pressed={customTimeControl}
+              <Chip
+                active={customTimeControl}
                 onClick={() => !customTimeControl && setTimeControl("")}
-                className={`${chip(customTimeControl)} col-span-2 sm:col-span-3`}
+                className="grow px-3"
               >
                 Otro ritmo
-              </button>
+              </Chip>
             </div>
             {customTimeControl && (
               <input
@@ -321,7 +312,7 @@ export function CreateTournamentCard({
                 onChange={(e) => setTimeControl(e.target.value)}
                 placeholder="Ej. 60+30 Clásico"
                 autoFocus
-                className={`${inputClass} mt-2`}
+                className={`${fieldClass} mt-2`}
               />
             )}
           </div>
@@ -329,52 +320,47 @@ export function CreateTournamentCard({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <p className={labelClass}>Rondas</p>
-              <div className="flex h-12 items-center rounded-xl border border-[#DCE8D4] bg-white">
+              <div className="flex h-12 items-center justify-between rounded-full border-2 border-[#DCE8D4] bg-white px-0.5">
                 <button
                   type="button"
                   aria-label="Una ronda menos"
                   onClick={() => setRounds((r) => Math.max(1, r - 1))}
-                  className="grid h-12 w-12 cursor-pointer place-items-center rounded-l-xl active:bg-[#F3F8EF]"
+                  className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-full bg-[#E6F2DE] text-[#1F4A24] transition active:scale-90"
                 >
                   <Minus className="h-5 w-5" />
                 </button>
-                <output className="flex-1 text-center text-lg font-bold" aria-live="polite">
+                <output className={`${display} text-xl font-extrabold tabular-nums`} aria-live="polite">
                   {rounds}
                 </output>
                 <button
                   type="button"
                   aria-label="Una ronda más"
                   onClick={() => setRounds((r) => Math.min(20, r + 1))}
-                  className="grid h-12 w-12 cursor-pointer place-items-center rounded-r-xl active:bg-[#F3F8EF]"
+                  className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-full bg-[#E6F2DE] text-[#1F4A24] transition active:scale-90"
                 >
                   <Plus className="h-5 w-5" />
                 </button>
               </div>
             </div>
             <Field label="Sistema" htmlFor="t-system">
-              <select
-                id="t-system"
-                value={system}
-                onChange={(e) => setSystem(e.target.value as TournamentFormPayload["system"])}
-                className={inputClass}
-              >
+              <Select id="t-system" value={system} onChange={(e) => setSystem(e.target.value as TournamentFormPayload["system"])}>
                 <option value="Suizo">Suizo</option>
                 <option value="Round Robin">Round Robin</option>
                 <option value="Arena">Arena</option>
                 <option value="Eliminación">Eliminación</option>
-              </select>
+              </Select>
             </Field>
           </div>
 
           <Field label="Bolsa de premios (MXN)" htmlFor="t-prize">
             <div className="relative">
-              <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-base font-semibold text-[#5C6B5F]">$</span>
+              <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-base font-semibold text-[#5C6B5F]">$</span>
               <input
                 id="t-prize"
                 inputMode="numeric"
                 value={prize}
                 onChange={(e) => setPrize(e.target.value.replace(/\D/g, ""))}
-                className={`${inputClass} pl-8`}
+                className={`${fieldClass} pl-8`}
               />
             </div>
           </Field>
@@ -384,84 +370,85 @@ export function CreateTournamentCard({
       {/* ------------------------------ Categorías ------------------------------ */}
       <div>
         <SectionTitle>Categorías y boletos</SectionTitle>
-        <div className="space-y-3">
-          {categories.map((cat, i) => (
-            <Card key={cat.id} className="space-y-3">
-              <div className="flex items-center gap-2">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#E6F2DE] text-sm font-bold text-[#2A6B2E]">
-                  {i + 1}
-                </span>
-                <input
-                  value={cat.name}
-                  onChange={(e) => updateCategory(cat.id, { name: e.target.value })}
-                  aria-label="Nombre de la categoría"
-                  placeholder="Nombre de la categoría"
-                  className={`${inputClass} font-semibold`}
-                />
-                <button
-                  type="button"
-                  onClick={() => removeCategory(cat.id)}
-                  disabled={categories.length <= 1 || cat.spotsTaken > 0}
-                  aria-label={`Quitar ${cat.name}`}
-                  title={cat.spotsTaken > 0 ? "Tiene boletos vendidos" : "Quitar categoría"}
-                  className="grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-xl text-[#B91C1C] active:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:text-[#C9DABD]"
-                >
-                  <Trash2 className="h-5 w-5" />
-                </button>
-              </div>
-              <Field label="Edad" htmlFor={`age-${cat.id}`}>
-                <select
-                  id={`age-${cat.id}`}
-                  value={cat.ageFilter}
-                  onChange={(e) => handleAgePresetChange(cat.id, e.target.value)}
-                  className={inputClass}
-                >
-                  {AGE_FILTER_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Precio (MXN)" htmlFor={`price-${cat.id}`}>
-                  <div className="relative">
-                    <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 font-semibold text-[#5C6B5F]">$</span>
-                    <input
-                      id={`price-${cat.id}`}
-                      inputMode="numeric"
-                      value={String(cat.priceMxn)}
-                      onChange={(e) => updateCategory(cat.id, { priceMxn: Number(e.target.value.replace(/\D/g, "") || 0) })}
-                      className={`${inputClass} pl-8`}
-                    />
-                  </div>
-                </Field>
-                <Field
-                  label="Lugares"
-                  htmlFor={`spots-${cat.id}`}
-                  hint={cat.spotsTaken > 0 ? `${cat.spotsTaken} ya vendidos` : undefined}
-                >
+        <div className="space-y-2.5">
+          {categories.map((cat) => {
+            const Piece = PIECES[cat.ageFilter] ?? Rook;
+            return (
+              <Card key={cat.id} className="rise space-y-3 p-3.5">
+                <div className="flex items-center gap-2.5">
+                  {/* La misma pieza que verá el comprador en el boleto. */}
+                  <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#1F4A24] text-[#A8D97C]">
+                    <Piece key={cat.ageFilter} className="pop h-[26px] w-[26px]" />
+                  </span>
                   <input
-                    id={`spots-${cat.id}`}
-                    inputMode="numeric"
-                    value={String(cat.spotsTotal)}
-                    onChange={(e) => updateCategory(cat.id, { spotsTotal: Number(e.target.value.replace(/\D/g, "") || 0) })}
-                    onBlur={() => updateCategory(cat.id, { spotsTotal: Math.max(1, cat.spotsTotal) })}
-                    className={inputClass}
+                    value={cat.name}
+                    onChange={(e) => updateCategory(cat.id, { name: e.target.value })}
+                    aria-label="Nombre de la categoría"
+                    placeholder="Nombre de la categoría"
+                    className={`${fieldClass} font-bold`}
                   />
-                </Field>
-              </div>
-            </Card>
-          ))}
-          <div>
-            <p className="mb-2 px-1 text-[13px] font-semibold text-[#5C6B5F]">Agregar categoría</p>
+                  <button
+                    type="button"
+                    onClick={() => removeCategory(cat.id)}
+                    disabled={categories.length <= 1 || cat.spotsTaken > 0}
+                    aria-label={`Quitar ${cat.name}`}
+                    title={cat.spotsTaken > 0 ? "Tiene boletos vendidos" : "Quitar categoría"}
+                    className="grid h-11 w-9 shrink-0 cursor-pointer place-items-center rounded-full text-[#B91C1C] transition active:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:text-[#C9DABD]"
+                  >
+                    <Trash2 className="h-5 w-5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2 min-[375px]:grid-cols-[1.35fr_1fr_1fr]">
+                  <div className="col-span-2 min-[375px]:col-span-1">
+                    <Field label="Edad" htmlFor={`age-${cat.id}`}>
+                      <Select id={`age-${cat.id}`} value={cat.ageFilter} onChange={(e) => handleAgePresetChange(cat.id, e.target.value)}>
+                        {AGE_FILTER_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                  </div>
+                  <Field label="Precio" htmlFor={`price-${cat.id}`}>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 font-semibold text-[#5C6B5F]">$</span>
+                      <input
+                        id={`price-${cat.id}`}
+                        inputMode="numeric"
+                        value={String(cat.priceMxn)}
+                        onChange={(e) => updateCategory(cat.id, { priceMxn: Number(e.target.value.replace(/\D/g, "") || 0) })}
+                        className={`${fieldClass} pl-8`}
+                      />
+                    </div>
+                  </Field>
+                  <Field
+                    label="Lugares"
+                    htmlFor={`spots-${cat.id}`}
+                    hint={cat.spotsTaken > 0 ? `${cat.spotsTaken} vendidos` : undefined}
+                  >
+                    <input
+                      id={`spots-${cat.id}`}
+                      inputMode="numeric"
+                      value={String(cat.spotsTotal)}
+                      onChange={(e) => updateCategory(cat.id, { spotsTotal: Number(e.target.value.replace(/\D/g, "") || 0) })}
+                      onBlur={() => updateCategory(cat.id, { spotsTotal: Math.max(1, cat.spotsTotal) })}
+                      className={fieldClass}
+                    />
+                  </Field>
+                </div>
+              </Card>
+            );
+          })}
+          <div className="pt-1">
+            <p className={labelClass}>Agregar categoría</p>
             <div className="flex flex-wrap gap-2">
               {QUICK_CATEGORIES.map((preset) => (
                 <button
                   key={preset}
                   type="button"
                   onClick={() => setCategories((prev) => [...prev, newCategory(preset)])}
-                  className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full border border-dashed border-[#81B64C] bg-white px-4 text-sm font-bold text-[#2A6B2E] active:bg-[#E6F2DE]"
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-full border-2 border-dashed border-[#A5C293] px-3 text-[13px] font-bold text-[#2A6B2E] transition hover:bg-white active:scale-95"
                 >
                   <Plus className="h-4 w-4" />
                   {preset}
@@ -478,57 +465,55 @@ export function CreateTournamentCard({
           type="button"
           onClick={() => setMoreOpen((o) => !o)}
           aria-expanded={moreOpen}
-          className="flex min-h-12 w-full cursor-pointer items-center justify-between rounded-2xl border border-[#DCE8D4] bg-white px-4 text-[15px] font-bold"
+          className="flex min-h-12 w-full cursor-pointer items-center justify-between rounded-full border-2 border-[#DCE8D4] bg-white px-4 text-[15px] font-bold text-[#1F4A24] transition hover:border-[#B3D19F]"
         >
           Reglas y más opciones
           <ChevronDown className={`h-5 w-5 transition ${moreOpen ? "rotate-180" : ""}`} />
         </button>
         {moreOpen && (
-          <Card className="mt-3 space-y-4">
-            <Field label="Reglas y desempates" htmlFor="t-rules" hint="Se muestran en la página de compra.">
+          <Card className="mt-3 space-y-3.5 p-4">
+            <Field label="Reglas y desempates" htmlFor="t-rules" hint="Las verá quien compre.">
               <textarea
                 id="t-rules"
-                rows={4}
+                rows={3}
                 value={rules}
                 onChange={(e) => setRules(e.target.value)}
-                placeholder="Desempates, tolerancia, requisitos…"
-                className={`${inputClass} h-auto py-3`}
+                placeholder="Pieza tocada, pieza jugada…"
+                className={`${fieldClass} h-auto rounded-[22px] py-3`}
               />
             </Field>
-            <Field label="Cierre de venta (opcional)" htmlFor="t-deadline" hint="Si lo dejas vacío, se vende hasta llenar cupo.">
+            <Field label="Cierre de venta (opcional)" htmlFor="t-deadline" hint="Vacío: se vende hasta llenar el cupo.">
               <input
                 id="t-deadline"
                 type="datetime-local"
                 value={registrationDeadline}
                 onChange={(e) => setRegistrationDeadline(e.target.value)}
-                className={inputClass}
+                className={fieldClass}
               />
             </Field>
-            <Field label="Último día (si dura varios días)" htmlFor="t-enddate">
+            <Field label="Último día (si dura varios)" htmlFor="t-enddate">
               <input
                 id="t-enddate"
                 type="date"
                 value={endDate}
                 min={datetime.slice(0, 10)}
                 onChange={(e) => setEndDate(e.target.value)}
-                className={inputClass}
+                className={fieldClass}
               />
             </Field>
           </Card>
         )}
-        {!moreOpen && rules && <p className="mt-2 px-1 text-[13px] text-[#5C6B5F]">Reglas capturadas ✓</p>}
+        {!moreOpen && rules && <p className="mt-2 px-1 text-[13px] text-[#5C6B5F]">Reglas escritas.</p>}
       </div>
 
       {formError && (
-        <p role="alert" className="rounded-xl bg-[#FEE2E2] px-4 py-3 text-[15px] font-semibold text-[#B91C1C]">
-          {formError}
-        </p>
+        <Notice tone="alert">{formError}</Notice>
       )}
       {disabledAuth && (
-        <p className="rounded-xl bg-[#FEF3C7] px-4 py-3 text-[15px] text-[#92400E]">Inicia sesión para guardar tu torneo.</p>
+        <Notice tone="wait">Inicia sesión para guardar.</Notice>
       )}
 
-      <ActionBar aboveTabs={false}>
+      <ActionBar>
         {onCancelEdit && (
           <Btn size="lg" className="flex-1" onClick={onCancelEdit} disabled={isSubmitting}>
             Cancelar
@@ -544,7 +529,7 @@ export function CreateTournamentCard({
           disabled={disabledAuth}
           icon={<Save className="h-5 w-5" />}
         >
-          {isEditMode ? "Guardar cambios" : "Guardar borrador"}
+          {isEditMode ? "Guardar" : "Guardar borrador"}
         </Btn>
       </ActionBar>
     </form>

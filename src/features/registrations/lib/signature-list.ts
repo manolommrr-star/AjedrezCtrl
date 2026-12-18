@@ -8,34 +8,105 @@ const esc = (v: unknown) =>
 const money = (n: number) =>
   new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(n);
 
-/** HTML imprimible: lista de firmas agrupada por categoría y ordenada por nombre. */
-export function buildSignatureListHtml(tournament: Tournament, registrations: Registration[]): string {
-  const categoryName = (r: Registration) =>
-    r.category?.name ?? tournament.categories?.find((c) => c.id === r.category_id)?.name ?? "General";
-  const active = registrations.filter(isActiveRegistration);
+/** Jugadores activos por categoría, todo en orden alfabético. */
+function signatureGroups(tournament: Tournament, registrations: Registration[]): [string, Registration[]][] {
   const groups = new Map<string, Registration[]>();
-  for (const r of active) {
-    const k = categoryName(r);
+  for (const r of registrations.filter(isActiveRegistration)) {
+    const k = r.category?.name ?? tournament.categories?.find((c) => c.id === r.category_id)?.name ?? "General";
     groups.set(k, [...(groups.get(k) ?? []), r]);
   }
+  return [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, "es"))
+    .map(([cat, list]) => [cat, list.sort((a, b) => a.full_name.localeCompare(b.full_name, "es"))]);
+}
+
+const paymentText = (r: Registration) =>
+  r.payment_status === "Pendiente" ? `Cobrar ${money(Number(r.payment_amount ?? 0))}` : r.payment_status;
+
+function metaText(tournament: Tournament, count: number): string {
   const date = new Date(tournament.date).toLocaleDateString("es-MX", {
     weekday: "long",
     day: "numeric",
     month: "long",
     year: "numeric",
   });
+  return ["Lista de firmas", date, tournament.venue, `${count} jugadores`].filter(Boolean).join(" · ");
+}
 
-  const sections = [...groups.entries()]
-    .sort(([a], [b]) => a.localeCompare(b, "es"))
+const total = (groups: [string, Registration[]][]) => groups.reduce((n, [, list]) => n + list.length, 0);
+
+/** Las letras incluidas en todo PDF solo cubren el alfabeto latino occidental. */
+const pdfText = (v: string) =>
+  v.normalize("NFC").replace(/[^\x20-\xff]/g, (c) => c.normalize("NFD").replace(/[^\x20-\xff]/g, "") || "?");
+
+/** La misma lista en PDF tamaño carta, para descargarla o compartirla. */
+export async function buildSignatureListPdf(tournament: Tournament, registrations: Registration[]): Promise<ArrayBuffer> {
+  // Se cargan al usarlas: pesan más que todo el panel.
+  const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+  const groups = signatureGroups(tournament, registrations);
+  const doc = new jsPDF({ unit: "mm", format: "letter" });
+  const margin = 14;
+  const width = doc.internal.pageSize.getWidth() - margin * 2;
+
+  doc.setFont("helvetica", "bold").setFontSize(16);
+  const title = doc.splitTextToSize(pdfText(tournament.name), width) as string[];
+  doc.text(title, margin, 19);
+  let y = 19 + title.length * 6.5;
+  doc.setFont("helvetica", "normal").setFontSize(10).setTextColor(80);
+  const meta = doc.splitTextToSize(pdfText(metaText(tournament, total(groups))), width) as string[];
+  doc.text(meta, margin, y);
+  y += meta.length * 4.5 + 3;
+
+  if (groups.length === 0) doc.text("No hay jugadores en esta lista.", margin, y + 4);
+  for (const [cat, list] of groups) {
+    autoTable(doc, {
+      startY: y,
+      margin,
+      theme: "plain",
+      rowPageBreak: "avoid",
+      styles: { fontSize: 10, textColor: 20, cellPadding: { horizontal: 2, vertical: 0 }, minCellHeight: 9.5, valign: "middle" },
+      headStyles: { fontSize: 8.5, textColor: 80, minCellHeight: 7 },
+      columnStyles: {
+        0: { cellWidth: 10, textColor: 110 },
+        2: { cellWidth: 31, font: "courier" },
+        3: { cellWidth: 28 },
+        4: { cellWidth: 56 },
+      },
+      head: [
+        [{ content: `${pdfText(cat)} (${list.length})`, colSpan: 5, styles: { fontSize: 12, textColor: 20, minCellHeight: 9 } }],
+        ["#", "Jugador", "Boleto", "Pago", "Firma"],
+      ],
+      body: list.map((r, i) => [
+        String(i + 1),
+        pdfText(r.full_name),
+        formatTicketCode(r.ticket_code),
+        { content: paymentText(r), styles: { fontStyle: r.payment_status === "Pendiente" ? "bold" : "normal" } },
+        "",
+      ]),
+      didDrawCell: ({ section, cell }) => {
+        doc.setDrawColor(section === "head" ? 90 : 200).setLineWidth(section === "head" ? 0.3 : 0.15);
+        doc.line(cell.x, cell.y + cell.height, cell.x + cell.width, cell.y + cell.height);
+      },
+      didDrawPage: ({ cursor }) => {
+        if (cursor) y = cursor.y + 7;
+      },
+    });
+  }
+  return doc.output("arraybuffer");
+}
+
+/** HTML imprimible: lista de firmas agrupada por categoría y ordenada por nombre. */
+export function buildSignatureListHtml(tournament: Tournament, registrations: Registration[]): string {
+  const groups = signatureGroups(tournament, registrations);
+  const sections = groups
     .map(([cat, list]) => {
-      const rows = [...list]
-        .sort((a, b) => a.full_name.localeCompare(b.full_name, "es"))
+      const rows = list
         .map(
           (r, i) => `<tr>
   <td class="n">${i + 1}</td>
   <td>${esc(r.full_name)}</td>
   <td class="mono">${esc(formatTicketCode(r.ticket_code))}</td>
-  <td>${r.payment_status === "Pendiente" ? `<b>Cobrar ${esc(money(Number(r.payment_amount ?? 0)))}</b>` : esc(r.payment_status)}</td>
+  <td>${r.payment_status === "Pendiente" ? `<b>${esc(paymentText(r))}</b>` : esc(paymentText(r))}</td>
   <td class="firma"></td>
 </tr>`
         )
@@ -71,7 +142,7 @@ export function buildSignatureListHtml(tournament: Tournament, registrations: Re
 </style></head>
 <body>
 <h1>${esc(tournament.name)}</h1>
-<p class="meta">Lista de firmas · ${esc(date)}${tournament.venue ? ` · ${esc(tournament.venue)}` : ""} · ${active.length} jugadores</p>
+<p class="meta">${esc(metaText(tournament, total(groups)))}</p>
 ${sections || "<p>No hay jugadores en esta lista.</p>"}
 </body></html>`;
 }

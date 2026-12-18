@@ -178,8 +178,9 @@ test('validateForSwissManager lists missing tournament fields and rounds mismatc
   );
   assert.equal(result.ok, false);
   if (!result.ok) {
-    assert.ok(result.missing.some((m) => m.includes('organizer')));
-    assert.ok(result.missing.some((m) => m.includes('end_date')));
+    assert.ok(result.missing.some((m) => m.includes('organizador')));
+    // Un torneo de un día no lleva fecha de fin.
+    assert.ok(!result.missing.some((m) => m.includes('fecha de fin')));
     assert.ok(result.missing.some((m) => m.includes('rondas guardadas (2)')));
   }
 });

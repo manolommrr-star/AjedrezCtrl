@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ClipboardCheck, Search, X } from "lucide-react";
+import { Check } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Registration, Tournament } from "@/core/types/supabase";
 import { paidWithMercadoPago } from "@/features/payments/mercado-pago";
@@ -9,15 +9,22 @@ import { filterRegistrations, DEFAULT_REGISTRATION_FILTERS, isActiveRegistration
 import { StaffScannerLink } from "@/features/dashboard/components/StaffScannerLink";
 import {
   ATTENDANCE_LABEL,
+  Avatar,
   Btn,
   Card,
+  Chip,
+  ChipRow,
+  EmptyState,
   Progress,
+  SearchField,
   Segmented,
   Sheet,
+  Skeleton,
   formatMoney,
-  initials,
   labelClass,
 } from "@/features/dashboard/components/ui";
+import { Ticket, display } from "@/shared/components/ui/brand";
+import { Rook } from "@/shared/components/ui/chess-pieces";
 
 type UpdateFn = (id: number, updates: Partial<Registration>) => Promise<{ data: Registration | null; error?: string }>;
 type Quick = "waiting" | "arrived" | "all";
@@ -100,170 +107,151 @@ export function AttendanceScreen({
 
   if (!tournament || !published) {
     return (
-      <div className="flex flex-col items-center px-2 pt-12 text-center">
-        <span className="grid h-16 w-16 place-items-center rounded-2xl bg-[#E6F2DE] text-[#2A6B2E]">
-          <ClipboardCheck className="h-8 w-8" />
-        </span>
-        <h2 className="mt-5 text-xl font-extrabold">Aún no hay asistencia que tomar</h2>
-        <p className="mt-2 max-w-xs text-[15px] text-[#5C6B5F]">
-          Cuando publiques tu torneo, aquí generas el escáner de boletos y ves quién va llegando.
-        </p>
-        <Btn variant="primary" size="lg" className="mt-6 w-full max-w-xs" onClick={onGoToTournament}>
-          Ir a mi torneo
-        </Btn>
-      </div>
+      <EmptyState
+        piece={Rook}
+        title="La sala está vacía"
+        action={
+          <Btn variant="primary" size="lg" full onClick={onGoToTournament}>
+            Ir a mi torneo
+          </Btn>
+        }
+      >
+        Publica tu torneo y aquí verás quién llega a su mesa.
+      </EmptyState>
     );
   }
 
   const shown = filtered.slice(0, visible);
 
   return (
-    <div className="space-y-4">
-      {/* Contador */}
-      <Card>
-        <div className="flex items-baseline justify-between">
-          <span className="text-[13px] font-semibold text-[#5C6B5F]">Llegaron</span>
-          <span className="text-[13px] text-[#5C6B5F]">
-            {counts.waiting} por llegar
-            {counts.owedAtDoor > 0 && <span className="font-semibold text-[#92400E]"> · {counts.owedAtDoor} por cobrar</span>}
-          </span>
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-6">
+      <div className="min-w-0 space-y-3 lg:sticky lg:top-8">
+        {/* Contador */}
+        <div className="ticket-shadow rise">
+          <Ticket
+            compact
+            stub={
+              <>
+                <span className={`${display} text-[26px] leading-none font-extrabold tabular-nums`}>{counts.waiting}</span>
+                <span className="mt-0.5 text-xs leading-tight font-bold">por llegar</span>
+              </>
+            }
+          >
+            <span className="min-w-0 flex-1 py-1 pl-2">
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="text-sm font-bold text-[#4A5A4D]">Llegaron</span>
+                <span className={`${display} text-[30px] leading-none font-extrabold tabular-nums`}>
+                  {counts.arrived}
+                  <span className="text-lg text-[#7F9384]"> / {counts.total}</span>
+                </span>
+              </span>
+              <span className="mt-2 block">
+                <Progress value={counts.arrived} max={counts.total} />
+              </span>
+              {counts.owedAtDoor > 0 && (
+                <span className="mt-1.5 block text-xs font-bold text-[#92400E]">
+                  {counts.owedAtDoor} por cobrar en la entrada
+                </span>
+              )}
+            </span>
+          </Ticket>
         </div>
-        <p className="mt-1 text-3xl font-extrabold tracking-tight">
-          {counts.arrived}
-          <span className="text-lg font-bold text-[#7F9384]"> / {counts.total}</span>
-        </p>
-        <div className="mt-2">
-          <Progress value={counts.arrived} max={counts.total} />
-        </div>
-      </Card>
 
-      <StaffScannerLink tournamentId={tournament.id} tournamentName={tournament.name} />
+        <StaffScannerLink tournamentId={tournament.id} tournamentName={tournament.name} />
+      </div>
 
       {/* Control de asistencia */}
-      <div>
-        <p className="mb-2 text-[13px] font-bold tracking-wide text-[#5C6B5F] uppercase">Control de asistencia</p>
-        <div className="sticky top-[var(--dash-header,64px)] z-10 -mx-4 bg-[#F3F8EF]/95 px-4 pt-1 pb-3 backdrop-blur">
-          <label className="relative block">
-            <span className="sr-only">Buscar jugador</span>
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-[#7F9384]" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setVisible(PAGE);
-              }}
-              placeholder="Nombre o código del boleto…"
-              enterKeyHint="search"
-              className="h-12 w-full rounded-xl border border-[#DCE8D4] bg-white pr-10 pl-11 text-base outline-none focus:border-[#81B64C] focus:ring-2 focus:ring-[#81B64C]/25"
-            />
-            {search && (
-              <button
-                type="button"
-                aria-label="Borrar búsqueda"
-                onClick={() => setSearch("")}
-                className="absolute top-1/2 right-2 grid h-8 w-8 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-[#5C6B5F] active:bg-black/5"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </label>
-          <div className="mt-2.5 flex gap-2 overflow-x-auto [scrollbar-width:none]">
+      <section className="min-w-0">
+        <h2 className="sr-only">Control de asistencia</h2>
+        <div className="sticky top-0 z-10 -mx-4 space-y-2 bg-linear-to-b from-[#F3F8EF] from-90% to-transparent px-4 pt-1 pb-3 lg:mx-0 lg:px-0">
+          <SearchField
+            value={search}
+            onChange={(v) => {
+              setSearch(v);
+              setVisible(PAGE);
+            }}
+            placeholder="Nombre o código del boleto"
+          />
+          <ChipRow>
             {(
               [
-                ["waiting", `Por llegar · ${counts.waiting}`],
-                ["arrived", `Llegaron · ${counts.arrived}`],
-                ["all", `Todos · ${registrations.length}`],
-              ] as [Quick, string][]
-            ).map(([key, label]) => (
-              <button
+                ["waiting", "Por llegar", counts.waiting],
+                ["arrived", "Llegaron", counts.arrived],
+                ["all", "Todos", registrations.length],
+              ] as [Quick, string, number][]
+            ).map(([key, label, n]) => (
+              <Chip
                 key={key}
-                type="button"
+                active={quick === key}
                 onClick={() => {
                   setQuick(key);
                   setVisible(PAGE);
                 }}
-                aria-pressed={quick === key}
-                className={`h-9 shrink-0 cursor-pointer rounded-full px-3.5 text-sm font-bold whitespace-nowrap transition ${
-                  quick === key ? "bg-[#1F4A24] text-white" : "border border-[#DCE8D4] bg-white text-[#2F3D32]"
-                }`}
               >
-                {label}
-              </button>
+                {label} <span className="ml-1 tabular-nums opacity-70">{n}</span>
+              </Chip>
             ))}
-          </div>
+          </ChipRow>
         </div>
 
         {loading ? (
-          <div className="space-y-2.5" aria-busy="true">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="skeleton-shimmer h-[72px] rounded-2xl" />
-            ))}
-          </div>
+          <Skeleton rows={3} className="h-14" />
         ) : filtered.length === 0 ? (
-          <Card className="py-10 text-center text-[15px] text-[#5C6B5F]">
+          <Card className="px-5 py-8 text-center text-[15px] text-[#4A5A4D]">
             {registrations.length === 0
-              ? "Todavía nadie compra boleto."
+              ? "Nadie ha movido todavía."
               : quick === "waiting" && !search
-                ? "¡Ya llegaron todos!"
-                : "Nadie coincide con la búsqueda."}
+                ? "Tablero completo: ¡ya llegaron todos!"
+                : "Casilla vacía: nadie coincide."}
           </Card>
         ) : (
           <>
-            <ul className="overflow-hidden rounded-2xl border border-[#DCE8D4] bg-white">
-              {shown.map((r) => {
-                const present = r.attendance_status === "Presente";
-                const other = r.attendance_status === "Ausente" || r.attendance_status === "Retirado";
-                return (
-                  <li key={r.id} className="flex items-center border-b border-[#EAF2E4] last:border-b-0">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(r.id)}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-3 pl-4 text-left active:bg-[#F7FBF4]"
-                    >
-                      <span
-                        className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold ${
-                          present ? "bg-[#E6F2DE] text-[#2A6B2E]" : "bg-[#F3F8EF] text-[#5C6B5F]"
-                        }`}
+            <Card className="overflow-hidden p-0">
+              <ul className="divide-y divide-[#EAF2E4]">
+                {shown.map((r) => {
+                  const present = r.attendance_status === "Presente";
+                  const other = r.attendance_status === "Ausente" || r.attendance_status === "Retirado";
+                  return (
+                    <li key={r.id} className="flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(r.id)}
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-2 pl-3.5 text-left transition hover:bg-[#F9FCF7] active:bg-[#EAF2E4]"
                       >
-                        {initials(r.full_name)}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-[15px] font-bold">{r.full_name}</span>
-                        <span className="block truncate text-[13px] text-[#5C6B5F]">
-                          {present
-                            ? `Llegó ${timeOf(r.checked_in_at)}`
-                            : other
-                              ? ATTENDANCE_LABEL[r.attendance_status]
-                              : `${categoryName(r)} · ${formatTicketCode(r.ticket_code)}`}
-                          {!present && r.payment_status === "Pendiente" && (
-                            <span className="font-semibold text-[#92400E]"> · Cobrar {formatMoney(Number(r.payment_amount ?? 0))}</span>
-                          )}
+                        <Avatar name={r.full_name} active={present} />
+                        <span className="min-w-0">
+                          <span className="block truncate text-[15px] leading-snug font-bold">{r.full_name}</span>
+                          <span className="block truncate text-[13px] text-[#5C6B5F]">
+                            {!present && r.payment_status === "Pendiente" && (
+                              <span className="font-bold text-[#92400E]">Cobrar {formatMoney(Number(r.payment_amount ?? 0))} · </span>
+                            )}
+                            {present ? `Llegó ${timeOf(r.checked_in_at)}` : other ? ATTENDANCE_LABEL[r.attendance_status] : categoryName(r)}
+                          </span>
                         </span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void setAttendance(r, present ? "Pendiente" : "Presente")}
-                      disabled={busyId === r.id}
-                      aria-pressed={present}
-                      aria-label={present ? `Quitar llegada de ${r.full_name}` : `Marcar llegada de ${r.full_name}`}
-                      className="grid h-[68px] w-16 shrink-0 cursor-pointer place-items-center disabled:opacity-50"
-                    >
-                      <span
-                        className={`grid h-11 w-11 place-items-center rounded-full border-2 transition ${
-                          present ? "border-[#81B64C] bg-[#81B64C] text-[#14210C]" : "border-[#C9DABD] bg-white text-transparent"
-                        }`}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void setAttendance(r, present ? "Pendiente" : "Presente")}
+                        disabled={busyId === r.id}
+                        aria-pressed={present}
+                        aria-label={present ? `Quitar llegada de ${r.full_name}` : `Marcar llegada de ${r.full_name}`}
+                        className="grid h-14 w-16 shrink-0 cursor-pointer place-items-center transition active:scale-90 disabled:opacity-50"
                       >
-                        <Check className="h-5 w-5" strokeWidth={3} />
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                        <span
+                          className={`grid h-10 w-10 place-items-center rounded-full border-2 transition ${
+                            present ? "border-[#81B64C] bg-[#81B64C] text-[#14210C]" : "border-[#B9CFAB] bg-white text-[#C9DABD]"
+                          }`}
+                        >
+                          <Check className="h-5 w-5" strokeWidth={3} />
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
             <p className="mt-3 text-center text-[13px] text-[#5C6B5F]">
-              {shown.length} de {filtered.length} · toca ✓ para marcar o quitar una llegada
+              {shown.length} de {filtered.length}. Toca la palomita cuando lleguen.
             </p>
             {filtered.length > visible && (
               <Btn full className="mt-3" onClick={() => setVisible((v) => v + PAGE)}>
@@ -272,7 +260,7 @@ export function AttendanceScreen({
             )}
           </>
         )}
-      </div>
+      </section>
 
       <Sheet
         open={Boolean(selected)}
@@ -294,10 +282,10 @@ export function AttendanceScreen({
         }
       >
         {selected && (
-          <div className="space-y-5">
-            <p className="text-[15px] text-[#5C6B5F]">
-              {categoryName(selected)} · <span className="font-mono font-semibold">{formatTicketCode(selected.ticket_code)}</span>
-              {selected.attendance_status === "Presente" && selected.checked_in_at && <> · llegó {timeOf(selected.checked_in_at)}</>}
+          <div className="space-y-4">
+            <p className="text-sm text-[#4A5A4D]">
+              {categoryName(selected)}, <span className="font-mono font-semibold">{formatTicketCode(selected.ticket_code)}</span>
+              {selected.attendance_status === "Presente" && selected.checked_in_at && <>, llegó {timeOf(selected.checked_in_at)}</>}
             </p>
             <div>
               <p className={labelClass}>Asistencia</p>
@@ -314,7 +302,7 @@ export function AttendanceScreen({
               <p className={labelClass}>
                 Pago
                 {selected.payment_status === "Pendiente" && (
-                  <span className="font-normal text-[#92400E]"> · cobrar {formatMoney(Number(selected.payment_amount ?? 0))} en la entrada</span>
+                  <span className="text-[#92400E]">: cobrar {formatMoney(Number(selected.payment_amount ?? 0))} en la entrada</span>
                 )}
               </p>
               <Segmented
@@ -325,9 +313,8 @@ export function AttendanceScreen({
                 onChange={(v) => void setPayment(selected, v)}
               />
               {paidWithMercadoPago(selected) && (
-                <p className="mt-2 text-[13px] leading-snug text-[#5C6B5F]">
-                  Se pagó con Mercado Pago. Para devolver el dinero, haz el reembolso en tu cuenta de Mercado Pago: el boleto
-                  se marca solo. Cambiarlo aquí no devuelve el dinero.
+                <p className="mt-3 px-1 text-[13px] leading-snug text-[#5C6B5F]">
+                  Se pagó con Mercado Pago. Para devolver el dinero, reembólsalo allá y el boleto se marca solo. Cambiarlo aquí no devuelve nada.
                 </p>
               )}
             </div>

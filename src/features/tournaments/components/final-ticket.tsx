@@ -1,8 +1,9 @@
 import { Check, Download } from "lucide-react";
 import { useEffect, useRef, type CSSProperties } from "react";
 import { playCrowning, primeSound, stopSound } from "@/features/tournaments/lib/crowning-sound";
-import { Pawn, Queen } from "./chess-pieces";
-import { BoardCover, PrimaryButton, display } from "./purchase-ui";
+import { Pawn, Queen } from "@/shared/components/ui/chess-pieces";
+import { BoardCover, PrimaryButton } from "./purchase-ui";
+import { display } from "@/shared/components/ui/brand";
 
 /** La escena termina con su animación (`promo-scene`, en purchase.css); esto es solo por si nunca corre. */
 const PROMOTION_LIMIT_MS = 9000;
@@ -10,7 +11,7 @@ const PROMOTION_LIMIT_MS = 9000;
 /** Pantalla breve al volver de Mercado Pago, mientras se confirma el pago. */
 export function ReturnWait() {
   return (
-    <div role="status" className="purchase grid h-dvh place-items-center bg-[#1F4A24] px-6 text-center text-white">
+    <div role="status" className="grid h-dvh place-items-center bg-[#1F4A24] px-6 text-center text-white">
       <div>
         <Pawn className="waiting mx-auto h-20 w-20 text-[#A8D97C]" />
         <p className={`${display} mt-5 text-2xl font-extrabold`}>Confirmando tu pago…</p>
@@ -147,7 +148,7 @@ export function FinalTicket({
   onSave: () => void;
 }) {
   return (
-    <main className="purchase final-ticket bg-[#F3F8EF] text-center text-white">
+    <main className="final-ticket bg-[#F3F8EF] text-center text-white">
       <div className="final-info ticket-top flex min-w-0 flex-col items-center justify-center bg-[#1F4A24] px-6 pt-6 pb-5">
         <p className="final-badge inline-flex items-center gap-1.5 rounded-full bg-[#81B64C] px-3.5 py-1.5 text-[13px] font-bold text-[#14210C]">
           <Check className="h-4 w-4" strokeWidth={3} />

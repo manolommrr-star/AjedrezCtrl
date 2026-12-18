@@ -6,7 +6,7 @@ import { useState, type SubmitEvent } from "react";
 import { formValue } from "@/core/lib/form";
 import { resetPassword } from "@/core/supabase/session";
 import { AuthAlert, AuthField, AuthLayout, EMAIL_RE, authErrorMessage } from "@/features/auth/AuthLayout";
-import { Btn } from "@/features/dashboard/components/ui";
+import { Btn, btnClass } from "@/features/dashboard/components/ui";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -37,26 +37,21 @@ export default function ForgotPasswordPage() {
     return (
       <AuthLayout title="Revisa tu correo" backHref="/auth/login">
         <div className="flex flex-col items-center text-center">
-          <span className="grid h-16 w-16 place-items-center rounded-2xl bg-[#E6F2DE] text-[#2A6B2E]">
+          <span className="grid h-20 w-20 place-items-center rounded-full bg-[#1F4A24] text-[#A8D97C]">
             <MailCheck className="h-8 w-8" />
           </span>
-          <p className="mt-5 text-[15px] leading-relaxed text-[#2F3D32]">
-            Si <strong>{email}</strong> tiene cuenta, te llegará un enlace para crear una contraseña nueva. Puede
-            tardar unos minutos; revisa también spam.
+          <p className="mt-5 text-base leading-relaxed text-[#2F3D32]">
+            Si <strong>{email}</strong> tiene cuenta, te llegará un enlace en unos minutos. Revisa también spam.
           </p>
           <Link
             href="/auth/login"
-            className="mt-6 inline-flex min-h-14 w-full items-center justify-center rounded-2xl bg-[#1F4A24] text-base font-bold text-white"
+            className={btnClass("dark", "lg", "mt-7 w-full")}
           >
             Volver a iniciar sesión
           </Link>
-          <button
-            type="button"
-            onClick={() => setSent(false)}
-            className="mt-3 min-h-12 cursor-pointer text-[15px] font-semibold text-[#5C6B5F]"
-          >
+          <Btn variant="ghost" className="mt-3" onClick={() => setSent(false)}>
             Usar otro correo
-          </button>
+          </Btn>
         </div>
       </AuthLayout>
     );
@@ -65,10 +60,10 @@ export default function ForgotPasswordPage() {
   return (
     <AuthLayout
       title="¿Olvidaste tu contraseña?"
-      subtitle="Escribe tu correo y te mandamos un enlace para crear una nueva."
+      subtitle="Hasta los maestros olvidan. Te mandamos un enlace para crear otra."
       backHref="/auth/login"
     >
-      <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
+      <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-5">
         {error && <AuthAlert tone="error">{error}</AuthAlert>}
         <AuthField
           id="email"

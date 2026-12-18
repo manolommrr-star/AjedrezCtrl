@@ -326,7 +326,7 @@ export async function createTournament(input: CreateTournamentInput) {
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) {
-    return { data: null, error: { message: "Usuario no autenticado" } };
+    return { data: null, error: { message: "Tu sesión terminó. Entra otra vez." } };
   }
 
   // Asegurar unicidad: archivar cualquier torneo previo activo del usuario
@@ -364,7 +364,7 @@ export async function createTournament(input: CreateTournamentInput) {
   if (!tournamentId) {
     return {
       data: null,
-      error: { message: "La función RPC no devolvió un ID de torneo válido" },
+      error: { message: "No se guardó el torneo. Inténtalo otra vez." },
     };
   }
 
@@ -424,7 +424,7 @@ export async function updateTournament(
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) {
-    return { data: null, error: { message: "Usuario no autenticado" } };
+    return { data: null, error: { message: "Tu sesión terminó. Entra otra vez." } };
   }
 
   const { data, error } = await (supabase
@@ -470,7 +470,7 @@ export async function updateTournamentWithCategories(
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) {
-    return { data: null, error: { message: "Usuario no autenticado" } };
+    return { data: null, error: { message: "Tu sesión terminó. Entra otra vez." } };
   }
 
   const { data: tournamentData, error: tournamentError } = await (supabase
@@ -482,7 +482,7 @@ export async function updateTournamentWithCategories(
     .single();
 
   if (tournamentError || !tournamentData) {
-    return { data: null, error: tournamentError || { message: "No se pudo actualizar el torneo" } };
+    return { data: null, error: tournamentError || { message: "No se guardó el torneo. Inténtalo otra vez." } };
   }
 
   if (categories) {
@@ -563,7 +563,7 @@ export async function deleteTournament(id: number) {
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) {
-    return { error: { message: "Usuario no autenticado" } };
+    return { error: { message: "Tu sesión terminó. Entra otra vez." } };
   }
 
   const { error } = await supabase
@@ -580,7 +580,7 @@ export async function updateCategory(id: number, updates: Partial<CreateCategory
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) {
-    return { data: null, error: { message: "Usuario no autenticado" } };
+    return { data: null, error: { message: "Tu sesión terminó. Entra otra vez." } };
   }
 
   const { data, error } = await (supabase
@@ -689,7 +689,7 @@ export async function getTournamentRegistrations(tournamentId: number) {
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) {
-    return { data: null, error: { message: "Usuario no autenticado" } };
+    return { data: null, error: { message: "Tu sesión terminó. Entra otra vez." } };
   }
 
   // Verify user owns the tournament
@@ -723,7 +723,7 @@ export async function updateRegistration(id: number, updates: Partial<Registrati
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) {
-    return { data: null, error: { message: "Usuario no autenticado" } };
+    return { data: null, error: { message: "Tu sesión terminó. Entra otra vez." } };
   }
 
   const { data, error } = await (supabase

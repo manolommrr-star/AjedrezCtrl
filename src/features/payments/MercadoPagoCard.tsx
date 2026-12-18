@@ -5,8 +5,9 @@ import { CreditCard, Link2, Unlink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/core/supabase/client";
 import type { Tournament } from "@/core/types/supabase";
-import { Btn, Card, Sheet } from "@/features/dashboard/components/ui";
+import { Badge, Btn, Card, Disc, Notice, Sheet } from "@/features/dashboard/components/ui";
 import { FEE_PERCENT, startConnection } from "@/features/payments/mercado-pago";
+import { display } from "@/shared/components/ui/brand";
 
 interface Account {
   status: "active" | "reconnect";
@@ -33,7 +34,7 @@ export function MercadoPagoCard({
       db.rpc("my_payment_account"),
       db.from("organizers").select("fee_exempt").maybeSingle(),
     ]);
-    if (err) setError("No pudimos consultar tu cuenta de Mercado Pago.");
+    if (err) setError("Mercado Pago no respondió. Inténtalo otra vez.");
     setFeeExempt((organizer as { fee_exempt: boolean } | null)?.fee_exempt ?? null);
     setAccount((data as Account | null) ?? null);
   }, [db]);
@@ -91,27 +92,23 @@ export function MercadoPagoCard({
   const on = Boolean(tournament?.online_payment);
 
   return (
-    <Card className="space-y-3.5">
+    <Card className="space-y-3.5 p-4">
       <div className="flex items-start gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#E6F2DE] text-[#2A6B2E]">
-          <CreditCard className="h-5 w-5" />
-        </span>
+        <Disc>
+          <CreditCard />
+        </Disc>
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2 text-[15px] font-bold">
+          <p className={`${display} flex flex-wrap items-center gap-2 text-base leading-tight font-bold`}>
             Cobro en línea
-            {active && (
-              <span className="rounded-full bg-[#E6F2DE] px-2 py-0.5 text-[11px] font-bold text-[#2A6B2E]">Conectada</span>
-            )}
-            {account?.status === "reconnect" && (
-              <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-bold text-[#92400E]">Vuelve a conectar</span>
-            )}
+            {active && <Badge tone="ok">Conectada</Badge>}
+            {account?.status === "reconnect" && <Badge tone="wait">Vuelve a conectar</Badge>}
           </p>
-          <p className="mt-0.5 text-[13px] leading-relaxed break-words text-[#5C6B5F]">
+          <p className="mt-0.5 text-[13px] leading-snug break-words text-[#4A5A4D]">
             {active
               ? account.label
               : account?.status === "reconnect"
-                ? "Mercado Pago dejó de autorizar la conexión. Mientras tanto los jugadores no pueden pagar en línea."
-                : "Conecta tu cuenta para que los jugadores paguen al comprar. El dinero llega a tu Mercado Pago."}
+                ? "Se perdió la conexión. Por ahora los jugadores no pueden pagar en línea."
+                : "Cobra cada boleto al momento. El dinero llega a tu Mercado Pago."}
           </p>
         </div>
       </div>
@@ -123,38 +120,38 @@ export function MercadoPagoCard({
           aria-checked={on}
           disabled={busy !== null}
           onClick={() => void toggle()}
-          className="flex w-full cursor-pointer items-center gap-3 rounded-xl bg-[#F3F8EF] px-3.5 py-3 text-left disabled:cursor-wait disabled:opacity-60"
+          className="flex w-full cursor-pointer items-center gap-3 rounded-[20px] bg-[#F3F8EF] px-3.5 py-2.5 text-left disabled:cursor-wait disabled:opacity-60"
         >
           <span className="min-w-0 flex-1">
             <span className="block text-[15px] font-bold">Cobrar los boletos en línea</span>
             <span className="block text-[13px] leading-snug text-[#5C6B5F]">
-              {on ? "El boleto se activa al pagarse. Los que ya se apartaron para pagar en la entrada siguen igual." : "Ahora se apartan sin cobro y se paga en la entrada."}
+              {on ? "El boleto se activa al pagarse. Los apartados para pagar en la entrada siguen igual." : "Se apartan ahora y se pagan en la entrada."}
             </span>
           </span>
           <span
             aria-hidden
-            className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition ${on ? "bg-[#2A6B2E]" : "bg-[#B3C4A8]"}`}
+            className={`flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition ${on ? "bg-[#2A6B2E]" : "bg-[#B3C4A8]"}`}
           >
-            <span className={`h-6 w-6 rounded-full bg-white shadow-sm transition ${on ? "translate-x-5" : ""}`} />
+            <span className={`h-6 w-6 rounded-full bg-white shadow-sm transition ${on ? "translate-x-6" : ""}`} />
           </span>
         </button>
       )}
       {active && !tournament && (
-        <p className="rounded-xl bg-[#F3F8EF] px-3.5 py-3 text-[13px] text-[#5C6B5F]">
-          Cuando crees tu torneo podrás activar aquí el cobro en línea.
+        <p className="rounded-[20px] bg-[#F3F8EF] px-3.5 py-2.5 text-[13px] text-[#5C6B5F]">
+          Primero crea tu torneo; luego activa aquí el cobro.
         </p>
       )}
 
       {FEE_PERCENT > 0 && feeExempt !== null && (
-        <p className="text-[13px] leading-relaxed text-[#5C6B5F]">
+        <p className="text-[13px] leading-snug text-[#4A5A4D]">
           {feeExempt ? (
             <>
-              Por cada boleto pagado en línea solo se te descuenta la comisión de Mercado Pago.{" "}
+              Por boleto en línea solo se descuenta la comisión de Mercado Pago.{" "}
               <strong className="text-[#2F3D32]">AjedrezCtrl no te cobra comisión</strong>.
             </>
           ) : (
             <>
-              Por cada boleto pagado en línea se te descuenta la comisión de Mercado Pago y{" "}
+              Por boleto en línea se descuenta la comisión de Mercado Pago y{" "}
               <strong className="text-[#2F3D32]">{FEE_PERCENT}% de AjedrezCtrl</strong>.
             </>
           )}{" "}
@@ -162,19 +159,16 @@ export function MercadoPagoCard({
         </p>
       )}
 
-      {error && (
-        <p role="alert" className="rounded-xl bg-[#FEE2E2] px-4 py-3 text-[14px] font-medium text-[#B91C1C]">
-          {error}
-        </p>
-      )}
+      {error && <Notice tone="alert">{error}</Notice>}
 
       {active ? (
-        <Btn full icon={<Unlink className="h-5 w-5" />} disabled={busy !== null} onClick={() => setConfirming(true)}>
+        <Btn size="lg" full icon={<Unlink className="h-5 w-5" />} disabled={busy !== null} onClick={() => setConfirming(true)}>
           Desconectar cuenta
         </Btn>
       ) : (
         <Btn
           variant="primary"
+          size="lg"
           full
           icon={<Link2 className="h-5 w-5" />}
           loading={account === undefined || busy === "connect"}
@@ -194,9 +188,8 @@ export function MercadoPagoCard({
           </Btn>
         }
       >
-        <p className="text-[15px] leading-relaxed text-[#2F3D32]">
-          Tus torneos dejarán de cobrar en línea y los boletos se pagarán en la entrada. Los que ya están pagados siguen
-          siendo válidos, pero si los reembolsas en Mercado Pago tendrás que marcarlos aquí a mano.
+        <p className="text-base leading-relaxed text-[#2F3D32]">
+          Los boletos se pagarán en la entrada. Los ya pagados siguen siendo válidos, pero si los reembolsas en Mercado Pago tendrás que marcarlos aquí a mano.
         </p>
       </Sheet>
     </Card>

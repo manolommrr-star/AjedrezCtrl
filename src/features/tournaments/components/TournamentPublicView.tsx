@@ -27,28 +27,21 @@ import { formValue } from "@/core/lib/form";
 import { ageFitsCategory, isActiveRegistration } from "@/features/registrations/lib/table-utils";
 import { formatTicketCode, ticketQrPayload } from "@/features/qr-checkin/lib/qr-validation";
 import { checkPayment, needsOnlinePayment, payRegistration } from "@/features/payments/mercado-pago";
-import { King, Knight } from "@/features/tournaments/components/chess-pieces";
+import { King, Knight } from "@/shared/components/ui/chess-pieces";
 import { FinalTicket, Promotion, ReturnWait } from "@/features/tournaments/components/final-ticket";
 import {
   BottomBar,
-  BrandMark,
-  CategoryTicket,
   CodeCells,
   DraftTicket,
   ErrorText,
   Field,
-  PawnTrack,
   PrimaryButton,
   PrivacyNote,
-  ageLabel,
-  display,
   formatMoney,
   formatPrice,
-  inputClass,
-  linkClass,
-  order,
   spotsLeft,
 } from "@/features/tournaments/components/purchase-ui";
+import { BrandMark, CategoryTicket, PawnTrack, ageLabel, display, inputClass, linkClass, order } from "@/shared/components/ui/brand";
 import { primeSound, soundReady, stopSound } from "@/features/tournaments/lib/crowning-sound";
 import { renderTicketImage } from "@/features/tournaments/lib/ticket-image";
 import {
@@ -692,7 +685,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
 
   if (loading) {
     return (
-      <div className="purchase flex min-h-dvh flex-col bg-[#F3F8EF] lg:flex-row" aria-busy="true" aria-label="Cargando torneo">
+      <div className="flex min-h-dvh flex-col bg-[#F3F8EF] lg:flex-row" aria-busy="true" aria-label="Cargando torneo">
         <div className="rounded-b-[40px] bg-[#1F4A24] px-5 pt-5 pb-8 lg:w-[42%] lg:rounded-r-[56px] lg:rounded-bl-none lg:p-12">
           <div className="waiting mx-auto max-w-md space-y-3 lg:mx-0">
             <div className="h-9 w-36 rounded-full bg-white/10" />
@@ -712,7 +705,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
 
   if (error || !tournament) {
     return (
-      <div className="purchase grid min-h-dvh place-items-center bg-[#1F4A24] px-6">
+      <div className="grid min-h-dvh place-items-center bg-[#1F4A24] px-6">
         <div className="w-full max-w-sm text-center text-white">
           <King className="king-falls mx-auto h-24 w-24 text-[#81B64C]" />
           <h1 className={`${display} mt-8 text-3xl leading-tight font-extrabold text-balance`}>Este enlace no está disponible</h1>
@@ -734,7 +727,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
     // En celular todo se desplaza junto; en computadora la portada queda fija a la izquierda.
     <div
       ref={scroller}
-      className="purchase flex h-dvh flex-col overflow-x-hidden overflow-y-auto bg-[#F3F8EF] [scrollbar-width:none] text-[#1C2B1F] lg:flex-row lg:overflow-hidden"
+      className="flex h-dvh flex-col overflow-x-hidden overflow-y-auto bg-[#F3F8EF] [scrollbar-width:none] text-[#1C2B1F] lg:flex-row lg:overflow-hidden"
     >
       {/* ------------------------------ portada ------------------------------ */}
       <header

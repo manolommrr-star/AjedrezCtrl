@@ -3,7 +3,7 @@
 import { LinkIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { createScannerClient } from "@/core/supabase/scanner-client";
-import { BrandMark } from "@/features/dashboard/components/DashboardShell";
+import { BrandMark, display } from "@/shared/components/ui/brand";
 import { ScanScreen } from "@/features/dashboard/components/ScanScreen";
 import { formatEventDate } from "@/features/dashboard/components/ui";
 import {
@@ -52,12 +52,12 @@ export function StaffScannerView({ token }: { token: string }) {
       <div className="flex min-h-dvh flex-col bg-[#1F4A24] px-6 pt-[max(env(safe-area-inset-top),20px)] text-white">
         <BrandMark />
         <div className="mx-auto flex max-w-sm flex-1 flex-col items-center justify-center pb-16 text-center">
-          <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white/10 text-[#F5C451]">
+          <span className="grid h-20 w-20 place-items-center rounded-full bg-white/10 text-[#F5C451]">
             <LinkIcon className="h-8 w-8" />
           </span>
-          <h1 className="mt-5 text-2xl font-extrabold">Este enlace no funciona</h1>
-          <p className="mt-2 text-[15px] leading-relaxed text-[#B3D19F]">
-            El organizador lo cambió o lo desactivó, o el torneo ya no está activo. Pídele el enlace nuevo del escáner.
+          <h1 className={`${display} mt-6 text-3xl leading-tight font-extrabold`}>Enlace fuera de juego</h1>
+          <p className="mt-2 text-base leading-relaxed text-[#C6DDB8]">
+            El organizador lo cambió o el torneo ya cerró. Pídele el enlace nuevo.
           </p>
         </div>
       </div>
@@ -66,18 +66,18 @@ export function StaffScannerView({ token }: { token: string }) {
 
   return (
     <div className="min-h-dvh bg-[#1F4A24] text-white">
-      <header className="sticky top-0 z-20 border-b border-white/5 bg-[#1F4A24]/95 backdrop-blur">
+      <header className="sticky top-0 z-20 bg-[#1F4A24]/95 backdrop-blur">
         <div className="mx-auto flex max-w-md items-center gap-3 px-4 pt-[max(env(safe-area-inset-top),10px)] pb-3">
           <BrandMark compact />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] leading-tight font-extrabold">
+            <p className={`${display} truncate text-lg leading-tight font-bold`}>
               {session?.tournament.name ?? "Cargando…"}
             </p>
-            <p className="truncate text-[12px] text-[#B3D19F]">
+            <p className="truncate text-[13px] text-[#C6DDB8]">
               {session ? formatEventDate(session.tournament.date) : " "}
             </p>
           </div>
-          <span className="shrink-0 rounded-full bg-[#81B64C]/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#81B64C] uppercase">
+          <span className="shrink-0 rounded-full bg-[#D5EAC5] px-3 py-1.5 text-[13px] leading-none font-bold text-[#1F4A24]">
             Staff
           </span>
         </div>
@@ -85,8 +85,8 @@ export function StaffScannerView({ token }: { token: string }) {
       <main className="mx-auto max-w-md px-4 pt-4 pb-[max(env(safe-area-inset-bottom),24px)]">
         {state === "loading" ? (
           <div className="space-y-4">
-            <div className="h-16 animate-pulse rounded-2xl bg-white/5" />
-            <div className="aspect-square animate-pulse rounded-3xl bg-white/5" />
+            <div className="h-20 animate-pulse rounded-[26px] bg-white/5" />
+            <div className="aspect-square animate-pulse rounded-[36px] bg-white/5" />
           </div>
         ) : (
           <ScanScreen

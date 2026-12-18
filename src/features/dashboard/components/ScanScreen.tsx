@@ -1,10 +1,11 @@
 "use client";
 
-import { AlertTriangle, Camera, CheckCircle2, Keyboard, RefreshCw, SwitchCamera, Undo2, XCircle } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, Keyboard, SwitchCamera, Undo2, XCircle } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { QRValidationResult } from "@/core/types/supabase";
 import { useQRScanner } from "@/features/qr-checkin/hooks/UseQRScanner";
 import { Btn, Progress } from "@/features/dashboard/components/ui";
+import { display } from "@/shared/components/ui/brand";
 
 function describe(result: QRValidationResult) {
   switch (result.status) {
@@ -82,12 +83,12 @@ export function ScanScreen({
   if (!hasTournament) {
     return (
       <div className="flex flex-col items-center px-2 pt-12 text-center text-white">
-        <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white/10 text-[#81B64C]">
+        <span className="grid h-20 w-20 place-items-center rounded-full bg-white/10 text-[#A8D97C]">
           <Camera className="h-8 w-8" />
         </span>
-        <h2 className="mt-5 text-xl font-extrabold">Nada que escanear aún</h2>
+        <h2 className={`${display} mt-5 text-2xl font-extrabold`}>El reloj aún no corre</h2>
         <p className="mt-2 max-w-xs text-[15px] text-[#B3D19F]">
-          El día del torneo, aquí escaneas el QR de cada boleto para registrar la llegada.
+          El día del torneo escanea aquí cada boleto para dar el paso.
         </p>
         {onGoToTournament && (
           <Btn variant="primary" size="lg" className="mt-6 w-full max-w-xs" onClick={onGoToTournament}>
@@ -112,11 +113,11 @@ export function ScanScreen({
     <div className="space-y-4 text-white">
       {top}
       {/* Contador */}
-      <div className="rounded-2xl bg-white/5 px-4 py-3">
-        <div className="flex items-baseline justify-between text-sm">
-          <span className="font-semibold text-[#B3D19F]">Llegaron</span>
-          <span className="font-bold">
-            {arrived} <span className="text-[#93B585]">de {total}</span>
+      <div className="rounded-[22px] bg-[#2B6131] px-4 py-3">
+        <div className="flex items-baseline justify-between">
+          <span className="text-[15px] font-bold text-[#DCE8D4]">Llegaron</span>
+          <span className={`${display} text-2xl leading-none font-extrabold tabular-nums`}>
+            {arrived} <span className="text-lg text-[#A8D97C]">de {total}</span>
           </span>
         </div>
         <div className="mt-2">
@@ -125,7 +126,7 @@ export function ScanScreen({
       </div>
 
       {/* Cámara */}
-      <div className="relative mx-auto aspect-square w-full max-w-md overflow-hidden rounded-3xl bg-black">
+      <div className="relative mx-auto aspect-square w-full max-w-md overflow-hidden rounded-[36px] bg-black">
         <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />
         <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
 
@@ -161,7 +162,7 @@ export function ScanScreen({
             <Camera className="h-10 w-10 text-[#81B64C]" />
             <p className="max-w-[16rem] text-[15px] text-[#C6DDB8]">
               {cameraBlocked
-                ? "No hay permiso para usar la cámara. Actívalo en la configuración del navegador o escribe el código abajo."
+                ? "Sin permiso para la cámara. Actívalo en tu navegador o escribe el código abajo."
                 : error || "Activa la cámara para escanear boletos."}
             </p>
             {!cameraBlocked && (
@@ -178,7 +179,7 @@ export function ScanScreen({
             <div className="flex items-start gap-3">
               <result.Icon className="mt-0.5 h-8 w-8 shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="text-xl leading-tight font-extrabold">{result.title}</p>
+                <p className={`${display} text-[26px] leading-tight font-extrabold`}>{result.title}</p>
                 {lastResult.registration ? (
                   <>
                     <p className="mt-1 truncate text-base font-bold">{lastResult.registration.full_name}</p>
@@ -230,7 +231,7 @@ export function ScanScreen({
                       setUndoing(false);
                     }
                   }}
-                  className="flex min-h-12 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-black/10 px-4 text-sm font-bold active:bg-black/20 disabled:opacity-60"
+                  className="flex min-h-12 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-black/10 px-5 text-sm font-bold active:bg-black/20 disabled:opacity-60"
                 >
                   <Undo2 className="h-4 w-4" />
                   Deshacer
@@ -239,7 +240,7 @@ export function ScanScreen({
               <button
                 type="button"
                 onClick={resetResult}
-                className="min-h-12 flex-1 cursor-pointer rounded-xl bg-black/15 text-base font-bold active:bg-black/25"
+                className="min-h-12 flex-1 cursor-pointer rounded-full bg-black/15 text-base font-bold active:bg-black/25"
               >
                 Siguiente boleto
               </button>
@@ -259,9 +260,9 @@ export function ScanScreen({
               placeholder="Ej. K7QFM-2XA9P"
               aria-label="Código del boleto"
               autoCapitalize="characters"
-              className="h-12 min-w-0 flex-1 rounded-xl border border-white/15 bg-white/10 px-3.5 text-base text-white outline-none placeholder:text-[#93B585] focus:border-[#81B64C]"
+              className="h-12 min-w-0 flex-1 rounded-full border-2 border-[#4C8050] bg-[#1F4A24] px-5 text-base text-white outline-none placeholder:text-[#A5C293] focus:border-[#A8D97C]"
             />
-            <Btn type="submit" variant="primary" loading={isValidating} disabled={!manualCode.trim()}>
+            <Btn type="submit" variant="primary" size="lg" loading={isValidating} disabled={!manualCode.trim()}>
               Validar
             </Btn>
           </form>
@@ -269,7 +270,7 @@ export function ScanScreen({
           <button
             type="button"
             onClick={() => setManualOpen(true)}
-            className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/15 text-[15px] font-semibold text-[#DCE8D4] active:bg-white/5"
+            className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full border-2 border-[#4C8050] px-4 text-[15px] font-bold text-white transition hover:bg-[#2F6A35] active:scale-[0.98]"
           >
             <Keyboard className="h-5 w-5" />
             ¿No lee el QR? Escribe el código
@@ -280,27 +281,24 @@ export function ScanScreen({
       {/* Historial */}
       {scanHistory.length > 0 && (
         <div className="mx-auto max-w-md">
-          <p className="mb-2 flex items-center gap-1.5 px-1 text-[13px] font-bold tracking-wide text-[#93B585] uppercase">
-            <RefreshCw className="h-3.5 w-3.5" />
-            Últimos escaneos
-          </p>
-          <ul className="divide-y divide-white/10 rounded-2xl bg-white/5">
+          <h2 className={`${display} mb-3 px-1 text-lg font-bold`}>Últimos escaneos</h2>
+          <ul className="divide-y divide-white/10 rounded-[26px] bg-[#2B6131]">
             {scanHistory.slice(0, 5).map((item, i) => {
               const d = describe(item);
               return (
                 <li key={`${item.timestamp}-${i}`} className="flex items-center gap-3 px-4 py-3">
                   <d.Icon
                     className={`h-5 w-5 shrink-0 ${
-                      d.tone === "ok" ? "text-[#81B64C]" : d.tone === "warn" ? "text-[#F5C451]" : "text-[#E5484D]"
+                      d.tone === "ok" ? "text-[#A8D97C]" : d.tone === "warn" ? "text-[#F5C451]" : "text-[#FF9B9B]"
                     }`}
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-semibold">
                       {item.registration?.full_name ?? item.scannedRaw}
                     </span>
-                    <span className="block text-[12px] text-[#93B585]">{d.title}</span>
+                    <span className="block text-[13px] text-[#C6DDB8]">{d.title}</span>
                   </span>
-                  <span className="shrink-0 text-[12px] text-[#93B585]">
+                  <span className="shrink-0 text-[13px] text-[#C6DDB8]">
                     {new Date(item.timestamp).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })}
                   </span>
                 </li>

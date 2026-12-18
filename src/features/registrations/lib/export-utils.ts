@@ -23,7 +23,7 @@ function sanitizeFileSlug(value: string): string {
  */
 export function buildExportFilename(
   baseName: string,
-  extension: 'xlsx' | 'csv' | 'xml',
+  extension: 'xlsx' | 'csv' | 'xml' | 'pdf',
   date: Date = new Date()
 ): string {
   const yyyy = date.getUTCFullYear();

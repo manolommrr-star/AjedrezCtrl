@@ -40,16 +40,16 @@ export default function ResetPasswordPage() {
   return (
     <AuthLayout
       title="Nueva contraseña"
-      subtitle="Elige una contraseña que recuerdes. Después entrarás directo a tu panel."
+      subtitle="Protege a tu rey: elige una que solo tú sepas."
       footer={
         <Link href="/auth/forgot-password" className={authLinkClass}>
           ¿El enlace venció? Pide otro
         </Link>
       }
     >
-      <form method="post" onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
+      <form method="post" onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-5">
         {error && <AuthAlert tone="error">{error}</AuthAlert>}
-        {done && <AuthAlert tone="success">Listo, contraseña actualizada. Entrando a tu panel…</AuthAlert>}
+        {done && <AuthAlert tone="success">Enroque hecho: contraseña nueva. Entrando…</AuthAlert>}
         <PasswordField
           id="password"
           label="Contraseña nueva"
