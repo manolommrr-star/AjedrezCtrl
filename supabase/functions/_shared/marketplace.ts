@@ -5,7 +5,8 @@
  *
  * La aplicación de Mercado Pago debe tener el modelo Marketplace. El panel
  * muestra este mismo porcentaje: al cambiarlo hay que publicar las funciones
- * y el sitio. Con `enabled: false` el organizador recibe todo el cobro.
+ * y el sitio. Con `enabled: false` nadie la paga; para eximir a un organizador
+ * se marca `fee_exempt` en la tabla organizers.
  */
 export const MARKETPLACE = { enabled: true, feePercent: 5 };
 

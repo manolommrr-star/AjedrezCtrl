@@ -301,6 +301,10 @@ export async function createCheckout(
   ) as Prepared;
   if (p.init_point) return { url: p.init_point };
 
+  const organizer = check(
+    await db.from("organizers").select("fee_exempt").eq("user_id", p.owner_id).maybeSingle()
+  ) as { fee_exempt: boolean } | null;
+
   const back = `${cfg.siteUrl}/torneos/?t=${encodeURIComponent(p.slug)}&pago=1`;
   try {
     const pref = await asSeller(db, cfg, p.owner_id, (token) =>
@@ -317,7 +321,7 @@ export async function createCheckout(
               unit_price: Number(p.amount),
             },
           ],
-          ...marketplaceFee(Number(p.amount)),
+          ...(organizer?.fee_exempt ? {} : marketplaceFee(Number(p.amount))),
           payer: { email: p.email },
           external_reference: p.id,
           notification_url: `${cfg.functionsUrl}/mercado-pago-webhook?pago=${p.id}&source_news=webhooks`,

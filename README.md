@@ -35,7 +35,7 @@ Los cambios de esquema van como migraciones en `supabase/migrations/` y se aplic
 
 ## Mercado Pago
 
-Cada organizador conecta su cuenta en Ajustes y cobra directo en ella (OAuth y Checkout Pro). La plataforma cobra el 5% de cada boleto, descontado al organizador; se cambia en `supabase/functions/_shared/marketplace.ts` y hay que publicar las funciones y el sitio. Los tokens se guardan cifrados y solo los usan las Edge Functions de `supabase/functions/`:
+Cada organizador conecta su cuenta en Ajustes y cobra directo en ella (OAuth y Checkout Pro). La plataforma cobra el 5% de cada boleto, descontado al organizador; se cambia en `supabase/functions/_shared/marketplace.ts` y hay que publicar las funciones y el sitio. Para eximir a un organizador, marca `fee_exempt` en la tabla `organizers` (Table Editor de Supabase) o usa `update public.organizers set fee_exempt = true where email = 'correo@ejemplo.com';`; aplica a los cobros que se abran desde ese momento. Los tokens se guardan cifrados y solo los usan las Edge Functions de `supabase/functions/`:
 
 - `mercado-pago`: conectar la cuenta, abrir el cobro y confirmarlo al volver.
 - `mercado-pago-webhook`: avisos de pago y reembolso (valida la firma).

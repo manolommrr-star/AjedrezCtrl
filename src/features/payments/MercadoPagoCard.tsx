@@ -23,13 +23,18 @@ export function MercadoPagoCard({
 }) {
   const db = createClient() as unknown as SupabaseClient;
   const [account, setAccount] = useState<Account | null | undefined>(undefined); // undefined: cargando
+  const [feeExempt, setFeeExempt] = useState<boolean | null>(null); // null: no se sabe
   const [busy, setBusy] = useState<"connect" | "toggle" | "disconnect" | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const { data, error: err } = await db.rpc("my_payment_account");
+    const [{ data, error: err }, { data: organizer }] = await Promise.all([
+      db.rpc("my_payment_account"),
+      db.from("organizers").select("fee_exempt").maybeSingle(),
+    ]);
     if (err) setError("No pudimos consultar tu cuenta de Mercado Pago.");
+    setFeeExempt((organizer as { fee_exempt: boolean } | null)?.fee_exempt ?? null);
     setAccount((data as Account | null) ?? null);
   }, [db]);
 
@@ -140,10 +145,20 @@ export function MercadoPagoCard({
         </p>
       )}
 
-      {FEE_PERCENT > 0 && account !== undefined && (
+      {FEE_PERCENT > 0 && feeExempt !== null && (
         <p className="text-[13px] leading-relaxed text-[#5C6B5F]">
-          Por cada boleto pagado en línea se te descuenta la comisión de Mercado Pago y{" "}
-          <strong className="text-[#2F3D32]">{FEE_PERCENT}% de AjedrezCtrl</strong>. El jugador paga el precio publicado.
+          {feeExempt ? (
+            <>
+              Por cada boleto pagado en línea solo se te descuenta la comisión de Mercado Pago.{" "}
+              <strong className="text-[#2F3D32]">AjedrezCtrl no te cobra comisión</strong>.
+            </>
+          ) : (
+            <>
+              Por cada boleto pagado en línea se te descuenta la comisión de Mercado Pago y{" "}
+              <strong className="text-[#2F3D32]">{FEE_PERCENT}% de AjedrezCtrl</strong>.
+            </>
+          )}{" "}
+          El jugador paga el precio publicado.
         </p>
       )}
 
