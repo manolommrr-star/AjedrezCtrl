@@ -65,7 +65,7 @@ export function Promotion({ onDone, onSkip }: { onDone: () => void; onSkip: () =
   );
 }
 
-/** Boleto válido a pantalla completa: sin encabezado, sin desplazamiento y con una sola acción. */
+/** Boleto válido, solo en la pantalla: sin encabezado, sin desplazamiento y con una sola acción. */
 export function FinalTicket({
   badge,
   tournament,
@@ -96,7 +96,7 @@ export function FinalTicket({
 }) {
   return (
     <main className="purchase final-ticket bg-[#F3F8EF] text-center text-white">
-      <div className="final-info ticket-top flex min-w-0 flex-col items-center justify-center bg-[#1F4A24] px-7 pt-[max(env(safe-area-inset-top),32px)] pb-5">
+      <div className="final-info ticket-top flex min-w-0 flex-col items-center justify-center bg-[#1F4A24] px-6 pt-6 pb-5">
         <p className="inline-flex items-center gap-1.5 rounded-full bg-[#81B64C] px-3.5 py-1.5 text-[13px] font-bold text-[#14210C]">
           <Check className="h-4 w-4" strokeWidth={3} />
           {badge}
@@ -112,8 +112,8 @@ export function FinalTicket({
         </p>
       </div>
 
-      <div className="final-qr ticket-bottom relative flex min-h-0 min-w-0 flex-col items-center bg-[#1F4A24] px-7 pt-6">
-        <span aria-hidden="true" className="final-cut absolute inset-x-5 top-0 border-t-2 border-dashed border-[#4C8050]" />
+      <div className="final-qr ticket-bottom relative flex min-h-0 min-w-0 flex-col items-center bg-[#1F4A24] px-6 pt-5 pb-4">
+        <span aria-hidden="true" className="final-cut absolute border-dashed border-[#4C8050]" />
         <div className="final-qr-area grid min-h-0 w-full flex-1 place-items-center">
           <div className="final-qr-box relative rounded-[28px] bg-white p-3">
             {qrUrl ? (
@@ -131,22 +131,20 @@ export function FinalTicket({
         </div>
         <p className="mt-3 font-mono text-lg font-bold tracking-widest">{code}</p>
         {doorPayment && (
-          <p className="mt-2 mb-1 rounded-full bg-[#FEF3C7] px-4 py-1.5 text-sm font-bold text-[#92400E]">{doorPayment}</p>
+          <p className="mt-2 rounded-full bg-[#FEF3C7] px-4 py-1.5 text-sm font-bold text-[#92400E]">{doorPayment}</p>
         )}
       </div>
 
-      <div className="final-action relative -mt-0.5 bg-[#1F4A24] px-5 pt-5 pb-[max(env(safe-area-inset-bottom),22px)]">
-        <div className="mx-auto max-w-sm">
-          {error && (
-            <p role="alert" className="mb-2 text-[13px] font-semibold text-[#FEE2E2]">
-              {error}
-            </p>
-          )}
-          <PrimaryButton onClick={onSave} disabled={saving} busy={saving}>
-            <Download className="h-5 w-5" />
-            {saving ? "Preparando imagen…" : "Descargar boleto"}
-          </PrimaryButton>
-        </div>
+      <div className="final-action pt-4">
+        {error && (
+          <p role="alert" className="mb-2 text-[13px] font-semibold text-[#B91C1C]">
+            {error}
+          </p>
+        )}
+        <PrimaryButton onClick={onSave} disabled={saving} busy={saving}>
+          <Download className="h-5 w-5" />
+          {saving ? "Preparando imagen…" : "Descargar boleto"}
+        </PrimaryButton>
       </div>
     </main>
   );

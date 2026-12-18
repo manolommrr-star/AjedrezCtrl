@@ -64,12 +64,26 @@
   mask-composite: intersect;
 }
 
-/* Boleto a pantalla completa: el QR toma todo el alto que sobra. */
+/* Boleto final: centrado y con margen; el QR se ajusta al alto libre para que nunca haya scroll. */
 .final-ticket {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template: auto minmax(0, min(470px, 100vw + 50px)) auto / minmax(0, 420px);
+  place-content: center;
   height: 100dvh;
   overflow: hidden;
+  padding: max(env(safe-area-inset-top), 16px) 16px max(env(safe-area-inset-bottom), 20px);
+}
+.final-info {
+  border-radius: 32px 32px 0 0;
+}
+.final-qr {
+  /* Se enciman 1px para que no se vea una línea entre las dos mitades. */
+  margin-top: -1px;
+  border-radius: 0 0 32px 32px;
+}
+.final-cut {
+  inset: 0 20px auto;
+  border-top-width: 2px;
 }
 .final-qr-area {
   container-type: size;
@@ -78,27 +92,42 @@
   width: min(100cqw, 100cqh, 360px);
   aspect-ratio: 1;
 }
+/* Celular acostado: el mismo boleto en horizontal, con el corte en medio. */
 @media (max-height: 520px) and (orientation: landscape) {
   .final-ticket {
-    grid-template: "info qr" minmax(0, 1fr) "action qr" auto / 1fr 1fr;
-    background: #1f4a24;
+    grid-template: "info qr" minmax(0, 340px) "action action" auto / minmax(0, 360px) minmax(0, 300px);
+    padding-block: 12px 16px;
   }
   .final-info {
     grid-area: info;
+    border-radius: 32px 0 0 32px;
+    -webkit-mask-image:
+      radial-gradient(circle at 100% 0, #0000 12px, #000 12.5px),
+      radial-gradient(circle at 100% 100%, #0000 12px, #000 12.5px);
+    mask-image:
+      radial-gradient(circle at 100% 0, #0000 12px, #000 12.5px),
+      radial-gradient(circle at 100% 100%, #0000 12px, #000 12.5px);
   }
   .final-qr {
     grid-area: qr;
-    padding-block: 16px;
+    margin: 0 0 0 -1px;
+    padding-block: 14px 10px;
+    border-radius: 0 32px 32px 0;
+    -webkit-mask-image:
+      radial-gradient(circle at 0 0, #0000 12px, #000 12.5px),
+      radial-gradient(circle at 0 100%, #0000 12px, #000 12.5px);
+    mask-image:
+      radial-gradient(circle at 0 0, #0000 12px, #000 12.5px),
+      radial-gradient(circle at 0 100%, #0000 12px, #000 12.5px);
+  }
+  .final-cut {
+    inset: 20px auto 20px 0;
+    border-top-width: 0;
+    border-left-width: 2px;
   }
   .final-action {
     grid-area: action;
-  }
-  .final-info, .final-qr {
-    -webkit-mask: none;
-    mask: none;
-  }
-  .final-cut {
-    display: none;
+    padding-top: 10px;
   }
 }
 
