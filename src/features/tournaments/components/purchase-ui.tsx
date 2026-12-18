@@ -148,8 +148,8 @@ export function DraftTicket({
   );
 }
 
-/** Progreso de la compra: un peón que salta de paso en paso y corona cuando el boleto ya es válido. */
-export function PawnTrack({ steps, current, crowned }: { steps: string[]; current: number; crowned: boolean }) {
+/** Progreso de la compra: un peón que salta de paso en paso hacia la dama. */
+export function PawnTrack({ steps, current }: { steps: string[]; current: number }) {
   const last = steps.length - 1;
   const at = (i: number) => `${((i + 0.5) / steps.length) * 100}%`;
   return (
@@ -178,13 +178,9 @@ export function PawnTrack({ steps, current, crowned }: { steps: string[]; curren
         </span>
         <span className="track-move absolute -top-[26px] z-20 block h-[52px] w-[52px] -translate-x-1/2" style={{ left: at(current) }}>
           <span key={current} className={`relative block h-full w-full ${current > 0 ? "pawn-hop" : "pop"}`}>
-            {crowned ? (
-              <Crowning />
-            ) : (
-              <span className="grid h-full w-full place-items-center rounded-full bg-[#1F4A24] text-[#A8D97C] shadow-[0_4px_0_#14210C33,0_8px_14px_-4px_#1F4A2480]">
-                <Pawn className="h-8 w-8" />
-              </span>
-            )}
+            <span className="grid h-full w-full place-items-center rounded-full bg-[#1F4A24] text-[#A8D97C] shadow-[0_4px_0_#14210C33,0_8px_14px_-4px_#1F4A2480]">
+              <Pawn className="h-8 w-8" />
+            </span>
           </span>
         </span>
       </div>
@@ -200,32 +196,6 @@ export function PawnTrack({ steps, current, crowned }: { steps: string[]; curren
         ))}
       </ol>
     </div>
-  );
-}
-
-/** El peón se eleva, gira y se convierte en dama entre casillas que salen volando. */
-function Crowning() {
-  return (
-    <>
-      <span className="crown-ring absolute inset-0 rounded-full border-4 border-[#81B64C]" />
-      {Array.from({ length: 14 }, (_, i) => (
-        <span
-          key={i}
-          style={{ "--a": `${(i * 360) / 14}deg`, "--d": i % 2 ? "-92px" : "-70px" } as CSSProperties}
-          className={`crown-spark absolute top-1/2 left-1/2 -mt-1.5 -ml-1.5 h-3 w-3 rounded-[3px] ${
-            ["bg-[#81B64C]", "bg-[#1F4A24]", "bg-[#A8D97C]"][i % 3]
-          }`}
-        />
-      ))}
-      <span className="crown-body absolute inset-0 rounded-full bg-[#81B64C] shadow-[0_4px_0_#4F7F2A,0_10px_18px_-4px_#1F4A2480]">
-        <span className="crown-pawn absolute inset-0 grid place-items-center text-[#A8D97C]">
-          <Pawn className="h-8 w-8" />
-        </span>
-        <span className="crown-queen absolute inset-0 grid place-items-center text-[#14210C]">
-          <Queen className="h-9 w-9" />
-        </span>
-      </span>
-    </>
   );
 }
 
