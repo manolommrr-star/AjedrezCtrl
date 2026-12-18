@@ -99,13 +99,24 @@
 .final-qr-area {
   container-type: size;
 }
+/* Medidas explícitas y contenido fuera del flujo: con `aspect-ratio` y un alto en
+   porcentaje, Safari estiraba el QR hacia abajo y tapaba el código. */
 .final-qr-box {
-  width: min(100cqw, 100cqh, 360px);
-  aspect-ratio: 1;
+  --side: min(100cqw, 100cqh, 360px);
+  --edge: 12px;
+  width: var(--side);
+  height: var(--side);
+}
+.final-qr-box > * {
+  position: absolute;
+  top: var(--edge);
+  left: var(--edge);
+  width: calc(100% - 2 * var(--edge));
+  height: calc(100% - 2 * var(--edge));
 }
 @supports not (width: 1cqw) {
   .final-qr-box {
-    width: max(110px, min(62vw, 100vh - 420px, 320px));
+    --side: max(110px, min(62vw, 100vh - 420px, 320px));
   }
 }
 /* Pantallas bajas: se compacta todo lo demás para que el QR siga siendo legible. */
@@ -127,7 +138,7 @@
     padding-block: 14px 10px;
   }
   .final-qr-box {
-    padding: 8px;
+    --edge: 8px;
     border-radius: 20px;
   }
   .final-code {

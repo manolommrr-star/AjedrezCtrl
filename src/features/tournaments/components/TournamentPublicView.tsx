@@ -1252,12 +1252,12 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                   </div>
                 ) : (
                   <>
-                    <div className="relative mx-auto aspect-square w-[min(66vw,31dvh,270px)] min-w-[170px] rounded-[28px] bg-white p-3">
+                    <div className="relative mx-auto aspect-square w-[min(66vw,31dvh,270px)] min-w-[170px] rounded-[28px] bg-white">
                       {ticketQrUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={ticketQrUrl} alt="Código QR de tu boleto" className="h-full w-full opacity-25" />
+                        <img src={ticketQrUrl} alt="Código QR de tu boleto" className="absolute top-3 left-3 h-[calc(100%-24px)] w-[calc(100%-24px)] opacity-25" />
                       ) : (
-                        <div className="h-full w-full rounded-[20px] bg-[#EAF2E4]" />
+                        <div className="absolute inset-3 rounded-[20px] bg-[#EAF2E4]" />
                       )}
                     </div>
                     <p className="mt-3 font-mono text-lg font-bold tracking-widest">{formatTicketCode(activeTicket.ticket_code)}</p>

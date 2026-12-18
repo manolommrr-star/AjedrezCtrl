@@ -561,12 +561,12 @@ export function PublishedHome({
         }
       >
         <p className="text-[15px] text-[#5C6B5F]">Imprímelo o ponlo en tus redes: al escanearlo se abre la página de compra.</p>
-        <div className="mx-auto mt-4 aspect-square w-full max-w-[300px] rounded-2xl border border-[#DCE8D4] bg-white p-3">
+        <div className="relative mx-auto mt-4 aspect-square w-full max-w-[300px] rounded-2xl border border-[#DCE8D4] bg-white">
           {qrUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={qrUrl} alt={`QR de compra para ${tournament.name}`} className="h-full w-full" />
+            <img src={qrUrl} alt={`QR de compra para ${tournament.name}`} className="absolute top-3 left-3 h-[calc(100%-24px)] w-[calc(100%-24px)]" />
           ) : (
-            <div className="skeleton-shimmer h-full w-full rounded-xl" />
+            <div className="skeleton-shimmer absolute inset-3 rounded-xl" />
           )}
         </div>
       </Sheet>

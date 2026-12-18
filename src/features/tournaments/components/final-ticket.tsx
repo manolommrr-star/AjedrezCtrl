@@ -168,15 +168,15 @@ export function FinalTicket({
       <div className="final-qr ticket-bottom relative flex min-h-0 min-w-0 flex-col items-center bg-[#1F4A24] px-6 pt-5 pb-4">
         <span aria-hidden="true" className="final-cut absolute border-dashed border-[#4C8050]" />
         <div className="final-qr-area grid min-h-0 w-full flex-1 place-items-center">
-          <div className="final-qr-box relative rounded-[28px] bg-white p-3">
+          <div className="final-qr-box relative rounded-[28px] bg-white">
             {qrUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={qrUrl} alt="Código QR de tu boleto" className="h-full w-full" />
+              <img src={qrUrl} alt="Código QR de tu boleto" />
             ) : (
-              <div className="h-full w-full rounded-[20px] bg-[#EAF2E4]" />
+              <div className="rounded-[20px] bg-[#EAF2E4]" />
             )}
             {covered && (
-              <span className="absolute inset-3">
+              <span>
                 <BoardCover />
               </span>
             )}
