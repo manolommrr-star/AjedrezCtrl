@@ -17,6 +17,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Sitio de pruebas, en /<repositorio>/pruebas/. Son valores públicos; vacío = no se publica.
+      PRUEBAS_SUPABASE_URL: "https://cqzvioarychkrlvrdlud.supabase.co"
+      PRUEBAS_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_8pO8AUnUR-jdfrmw5Y4Ghw_EDgiLNUG"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,6 +34,17 @@ jobs:
         env:
           # El sitio se sirve en https://<usuario>.github.io/<repositorio>/
           NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
+      - name: Compilar sitio de pruebas
+        if: env.PRUEBAS_SUPABASE_URL != ''
+        run: |
+          mv out sitio && rm -rf .next
+          npx next build
+          mv out sitio/pruebas && mv sitio out
+        env:
+          NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}/pruebas
+          NEXT_PUBLIC_ENTORNO: pruebas
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.PRUEBAS_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ env.PRUEBAS_SUPABASE_PUBLISHABLE_KEY }}
       - run: touch out/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

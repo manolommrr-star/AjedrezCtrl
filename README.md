@@ -51,6 +51,14 @@ Las funciones se publican con `npx supabase functions deploy`. Si cambia el clie
 
 Cada 5 minutos la base revisa los cobros que se quedaron sin aviso y libera los apartados vencidos (tareas de `pg_cron`). El estado de cada cobro está en Administración, pestaña Pagos.
 
+## Sitio de pruebas
+
+Cada push a `main` publica también `/AjedrezCtrl/pruebas/`, con el mismo código, otro proyecto de Supabase (`cqzvioarychkrlvrdlud`) y otra aplicación de Mercado Pago, creada desde una cuenta de prueba. Ahí solo se usan cuentas de prueba: Mercado Pago no permite mezclarlas con cuentas reales.
+
+- Las migraciones y las funciones se aplican a los dos proyectos: `npx supabase db push --remote=cqzvioarychkrlvrdlud` y `npx supabase functions deploy --remote=cqzvioarychkrlvrdlud`.
+- Secretos propios: los tres de Mercado Pago, `SITE_URL` y `ENTORNO=pruebas`.
+- La tarea `revisar-cobros` de `pg_cron` se reprogramó para llamar a la función de ese proyecto. Si se crea otra vez desde las migraciones, hay que repetirlo.
+
 ## Alta de un organizador
 
 El registro está cerrado. En el editor SQL de Supabase y en este orden:

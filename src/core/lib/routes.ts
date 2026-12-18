@@ -5,6 +5,9 @@
  */
 export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
+/** Sitio de pruebas: otra base de datos y solo cuentas de prueba de Mercado Pago. */
+export const IS_TEST_SITE = process.env.NEXT_PUBLIC_ENTORNO === "pruebas";
+
 export function tournamentPath(slug: string): string {
   return `/torneos/?t=${encodeURIComponent(slug)}`;
 }

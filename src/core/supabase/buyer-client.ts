@@ -1,4 +1,5 @@
 import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
+import { IS_TEST_SITE } from "@/core/lib/routes";
 
 /**
  * Supabase client used ONLY by the public ticket-purchase pages (/torneos/*).
@@ -15,7 +16,8 @@ import { createClient as createSupabaseClient, type SupabaseClient } from "@supa
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
-export const BUYER_STORAGE_KEY = "ajedrezctrl-buyer-auth";
+// El sitio de pruebas comparte dominio con el real: cada uno guarda su propia sesión.
+export const BUYER_STORAGE_KEY = IS_TEST_SITE ? "ajedrezctrl-buyer-auth-pruebas" : "ajedrezctrl-buyer-auth";
 export const BUYER_ACCOUNT_TYPE = "buyer";
 
 let buyerClient: SupabaseClient | null = null;

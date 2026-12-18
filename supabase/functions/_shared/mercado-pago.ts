@@ -22,6 +22,8 @@ export interface Config {
   siteUrl: string;
   /** Base de las funciones, sin diagonal final. */
   functionsUrl: string;
+  /** Ambiente de pruebas: solo participan cuentas de prueba de Mercado Pago. */
+  testSite: boolean;
 }
 
 export function readConfig(env: (name: string) => string | undefined): Config {
@@ -36,6 +38,7 @@ export function readConfig(env: (name: string) => string | undefined): Config {
     webhookSecret: need("MP_WEBHOOK_SECRET"),
     siteUrl: (env("SITE_URL") || "https://manolommrr-star.github.io/AjedrezCtrl").replace(/\/+$/, ""),
     functionsUrl: `${need("SUPABASE_URL")}/functions/v1`,
+    testSite: env("ENTORNO") === "pruebas",
   };
 }
 
@@ -322,7 +325,8 @@ export async function createCheckout(
             },
           ],
           ...(organizer?.fee_exempt ? {} : marketplaceFee(Number(p.amount))),
-          payer: { email: p.email },
+          // En pruebas el correo es de una persona real y el comprador de Mercado Pago no: no se mezclan.
+          ...(cfg.testSite ? {} : { payer: { email: p.email } }),
           external_reference: p.id,
           notification_url: `${cfg.functionsUrl}/mercado-pago-webhook?pago=${p.id}&source_news=webhooks`,
           back_urls: { success: back, failure: back, pending: back },

@@ -25,7 +25,7 @@ test('webhook signature leaves out values that are not sent', async () => {
 });
 
 test('seller tokens are encrypted and tied to the client secret', async () => {
-  const cfg = { clientId: '1', clientSecret: 'a', webhookSecret: 'b', siteUrl: '', functionsUrl: '' };
+  const cfg = { clientId: '1', clientSecret: 'a', webhookSecret: 'b', siteUrl: '', functionsUrl: '', testSite: false };
   const sealed = await encryptToken(cfg, 'APP_USR-ñ');
   assert.ok(!sealed.includes('APP_USR'));
   assert.equal(await decryptToken(cfg, sealed), 'APP_USR-ñ');
