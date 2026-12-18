@@ -66,6 +66,7 @@ import {
   CURP_LENGTH,
   checkCurp,
   checkNameMatchesCurp,
+  curpFitsCategory,
   formatPhone,
   isValidPhone,
   normalizeCurp,
@@ -97,6 +98,8 @@ function withTransition(update: () => void) {
   transition.ready.catch(() => {}); // pestaña oculta o transición interrumpida: el cambio ya se hizo
   transition.finished.catch(() => {});
 }
+
+const WOMEN_ONLY = "Esta categoría es femenil. Elige otra o habla con el organizador.";
 
 const NAME_ERRORS = {
   mismatch: "El nombre no coincide con la CURP. Escríbelo completo, como aparece en ella.",
@@ -437,6 +440,8 @@ export function TournamentPublicView({ slug }: { slug: string }) {
 
   const wrongAge =
     playerAge !== null && selectedCategory !== null && !ageFitsCategory(playerAge, selectedCategory);
+  const womenOnly = curpCheck.ok && selectedCategory !== null && !curpFitsCategory(curpCheck.curp, selectedCategory);
+  const curpError = (curpComplete && !curpCheck.ok) || wrongAge || womenOnly;
 
   const handleRegister = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -469,6 +474,10 @@ export function TournamentPublicView({ slug }: { slug: string }) {
       setEditingName(false);
       setRegisterError("");
       document.getElementById("player-name")?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
+    if (!curpFitsCategory(curp.curp, selectedCategory)) {
+      setRegisterError(WOMEN_ONLY);
       return;
     }
     if (!ageFitsCategory(ageOn(curp.birthDate, tournament.date), selectedCategory)) {
@@ -968,16 +977,18 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                     id="player-curp"
                     label="CURP"
                     aside={
-                      curpCheck.ok && playerAge !== null
-                        ? wrongAge
-                          ? `Tendrá ${playerAge} años el día del torneo y no entra en esta categoría.`
-                          : `${playerAge} años el día del torneo`
-                        : curpComplete
-                          ? "Esta CURP no es válida. Revísala letra por letra."
-                          : undefined
+                      womenOnly
+                        ? WOMEN_ONLY
+                        : curpCheck.ok && playerAge !== null
+                          ? wrongAge
+                            ? `Tendrá ${playerAge} años el día del torneo y no entra en esta categoría.`
+                            : `${playerAge} años el día del torneo`
+                          : curpComplete
+                            ? "Esta CURP no es válida. Revísala letra por letra."
+                            : undefined
                     }
-                    asideTone={(curpComplete && !curpCheck.ok) || wrongAge ? "error" : "ok"}
-                    done={curpCheck.ok && !wrongAge}
+                    asideTone={curpError ? "error" : "ok"}
+                    done={curpCheck.ok && !curpError}
                     link={!buyerCurp ? { href: "https://www.gob.mx/curp/", label: "¿No la sabes? Consúltala" } : undefined}
                   >
                     <input
@@ -998,10 +1009,10 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                         if (e.target.value !== value) e.target.value = value;
                         setBuyerCurp(value);
                       }}
-                      aria-invalid={(curpComplete && !curpCheck.ok) || wrongAge}
+                      aria-invalid={curpError}
                       aria-describedby="player-curp-hint"
                       className={`${inputClass} uppercase placeholder:normal-case ${buyerCurp ? "font-mono tracking-wide" : ""} ${
-                        (curpComplete && !curpCheck.ok) || wrongAge ? "border-[#DC2626]!" : ""
+                        curpError ? "border-[#DC2626]!" : ""
                       }`}
                     />
                   </Field>

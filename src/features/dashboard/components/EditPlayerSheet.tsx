@@ -8,6 +8,7 @@ import { Btn, Sheet, formatMoney, inputClass, labelClass } from "@/features/dash
 import {
   CURP_LENGTH,
   checkCurp,
+  curpFitsCategory,
   formatPhone,
   isValidPhone,
   normalizeCurp,
@@ -43,6 +44,7 @@ export function EditPlayerSheet({
   const check = checkCurp(curp);
   const age = calculateAge(check.ok ? check.birthDate : player.date_of_birth, new Date(eventDate));
   const wrongAge = category && age !== null && !ageFitsCategory(age, category);
+  const womenOnly = category && check.ok && !curpFitsCategory(check.curp, category);
   const moved = categoryId !== player.category_id;
 
   let moneyNote = "";
@@ -141,6 +143,11 @@ export function EditPlayerSheet({
           {wrongAge && (
             <p role="status" className="mt-1.5 text-[13px] font-semibold text-[#92400E]">
               Tendrá {age} años el día del torneo y no corresponde a esta categoría. Puedes guardarlo como excepción.
+            </p>
+          )}
+          {womenOnly && (
+            <p role="status" className="mt-1.5 text-[13px] font-semibold text-[#92400E]">
+              La categoría es femenil y la CURP indica H. Puedes guardarlo como excepción.
             </p>
           )}
           {moneyNote && <p role="status" className="mt-1.5 text-[13px] text-[#5C6B5F]">{moneyNote}</p>}

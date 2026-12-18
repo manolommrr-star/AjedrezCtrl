@@ -70,6 +70,11 @@ export function checkCurp(raw: string): CurpCheck {
   return { ok: true, curp, birthDate };
 }
 
+/** En una categoría femenil, la CURP no puede indicar H. M y X pasan. */
+export function curpFitsCategory(curp: string, category: { age_filter: string }): boolean {
+  return category.age_filter !== "Femenil" || curp[10] !== "H";
+}
+
 /** Solo dígitos; quita el prefijo +52 / 52 si viene pegado. Máximo 10. */
 export function phoneDigits(raw: string): string {
   let digits = raw.replace(/\D/g, "");

@@ -4,6 +4,7 @@ import {
   birthDateFromCurp,
   checkCurp,
   checkNameMatchesCurp,
+  curpFitsCategory,
   formatPhone,
   isValidPhone,
   normalizeCurp,
@@ -69,4 +70,12 @@ test('the player name must share its initials with the CURP', () => {
     ['Liam Smith', 'SIXL', 'match'],
   ];
   for (const [name, curp, expected] of cases) assert.equal(checkNameMatchesCurp(name, curp), expected, `${name} / ${curp}`);
+});
+
+test('a women category only rejects CURPs registered as H', () => {
+  const women = { age_filter: 'Femenil' };
+  assert.equal(curpFitsCategory(CURP_1900S, women), true);
+  assert.equal(curpFitsCategory(CURP_2000S, women), false);
+  assert.equal(curpFitsCategory('CAHI110405XDFSRVA6', women), true);
+  for (const age_filter of ['Libre', 'Mixta', 'Sub-16']) assert.equal(curpFitsCategory(CURP_2000S, { age_filter }), true);
 });
