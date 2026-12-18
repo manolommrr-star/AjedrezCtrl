@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   birthDateFromCurp,
   checkCurp,
+  checkNameMatchesCurp,
   formatPhone,
   isValidPhone,
   normalizeCurp,
@@ -43,4 +44,29 @@ test('phone helpers keep 10 Mexican digits and format them', () => {
   assert.equal(formatPhone('55123'), '55 123');
   assert.equal(isValidPhone('55 1234 567'), false);
   assert.equal(isValidPhone('(55) 1234-5678'), true);
+});
+
+test('the player name must share its initials with the CURP', () => {
+  const cases: [string, string, ReturnType<typeof checkNameMatchesCurp>][] = [
+    ['Ana Torres Alba', 'TOAA', 'match'],
+    ['torres alba ana', 'TOAA', 'match'],
+    ['Ana Sofía Torres Alba', 'TOAA', 'match'],
+    ['Ana Torres', 'TOAA', 'missing_surname'],
+    ['Luis Torres Alba', 'TOAA', 'mismatch'],
+    ['Ana Pérez Alba', 'TOAA', 'mismatch'],
+    ['Ana', 'TOAA', 'mismatch'],
+    ['', 'TOAA', 'mismatch'],
+    // José y María: cuenta el segundo nombre, salvo que no haya otro.
+    ['José Luis Pérez Gómez', 'PEGL', 'match'],
+    ['Ma. del Carmen Ruiz Soto', 'RUSC', 'match'],
+    ['María Ruiz Soto', 'RUSM', 'match'],
+    // Ñ, acentos, guiones y partículas.
+    ['Íñigo Ñáñez Ortíz', 'XAOI', 'match'],
+    ['Óscar de la Cruz Ibáñez', 'CUIO', 'match'],
+    ["Liam O'Connor-Díaz", 'OODL', 'match'],
+    ['Pedro Ponce de León Arce', 'POAP', 'match'],
+    // Un solo apellido: la CURP pone X.
+    ['Liam Smith', 'SIXL', 'match'],
+  ];
+  for (const [name, curp, expected] of cases) assert.equal(checkNameMatchesCurp(name, curp), expected, `${name} / ${curp}`);
 });

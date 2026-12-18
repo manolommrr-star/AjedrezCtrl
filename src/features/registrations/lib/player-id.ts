@@ -88,3 +88,51 @@ export function formatPhone(raw: string): string {
 export function isValidPhone(raw: string): boolean {
   return phoneDigits(raw).length === PHONE_LENGTH;
 }
+
+/** Con José o María por delante, la CURP usa el segundo nombre. */
+const SKIPPED_FIRST_NAMES = new Set(["JOSE", "J", "MARIA", "MA", "M"]);
+
+/** "María José Núñez-Ríos" -> ["MARIA", "JOSE", "NUXEZ", "RIOS"]. La CURP cambia la Ñ por X. */
+function nameWords(raw: string): string[] {
+  return raw
+    .normalize("NFC")
+    .toUpperCase()
+    .replace(/Ñ/g, "X")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f.'’`´]/g, "")
+    .split(/[^A-Z]+/)
+    .filter(Boolean);
+}
+
+export type NameCheck = "match" | "missing_surname" | "mismatch";
+
+/**
+ * Compara las iniciales del nombre con las de la CURP: primer apellido (letra 1),
+ * segundo apellido (letra 3, X si no tiene) y nombre (letra 4).
+ *
+ * Acepta nombres y apellidos en cualquier orden, varios nombres, y apellidos
+ * compuestos con o sin partícula ("de la Cruz"). La misma regla vive en la base:
+ * curp_matches_name.
+ */
+export function checkNameMatchesCurp(name: string, curp: string): NameCheck {
+  const initials = nameWords(name).map((w) => w[0]);
+  const [first, , second, given] = normalizeCurp(curp).replace(/Ñ/g, "X");
+  const noSecond = second === "X";
+  const usesMiddleName = SKIPPED_FIRST_NAMES.has(nameWords(name)[0]);
+
+  // Nombre primero: Ana López García
+  let missingSurname = false;
+  for (let i = 1; i < initials.length; i++) {
+    if (initials[i] !== first) continue;
+    const givenOk = initials[0] === given || (usesMiddleName && initials.slice(1, i).includes(given));
+    if (!givenOk) continue;
+    if (noSecond || initials.includes(second, i + 1)) return "match";
+    if (i === initials.length - 1) missingSurname = true;
+  }
+  // Apellidos primero: López García Ana
+  if (initials[0] === first) {
+    const start = noSecond ? 0 : initials.indexOf(second, 1);
+    if (start >= 0 && initials.includes(given, start + 1)) return "match";
+  }
+  return missingSurname ? "missing_surname" : "mismatch";
+}

@@ -12,11 +12,8 @@ export function TournamentPage() {
 
   if (slug === null) {
     return (
-      <div className="min-h-screen bg-[#1F4A24]">
-        <div className="mx-auto max-w-6xl px-4 py-10">
-          <div className="skeleton-shimmer h-10 w-40 rounded-xl" />
-          <div className="skeleton-shimmer mt-8 h-56 w-full rounded-3xl" />
-        </div>
+      <div className="min-h-dvh bg-[#F3F8EF]">
+        <div className="h-64 rounded-b-[40px] bg-[#1F4A24] lg:h-dvh lg:w-[42%] lg:rounded-r-[56px] lg:rounded-bl-none" />
       </div>
     );
   }

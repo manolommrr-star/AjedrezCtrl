@@ -4,34 +4,52 @@ import {
   ArrowLeft,
   Calendar,
   Check,
-  ChevronRight,
   Clock,
   CreditCard,
   Download,
-  Info,
   LogOut,
   Mail,
   MapPin,
-  ShieldCheck,
+  ScrollText,
   Ticket,
   Trophy,
-  Users,
   X,
 } from "lucide-react";
-import Link from "next/link";
 import QRCode from "qrcode";
 import {
   useCallback,
   useEffect,
   useRef,
   useState,
-  type ReactNode,
   type SubmitEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { formValue } from "@/core/lib/form";
 import { ageFitsCategory, isActiveRegistration } from "@/features/registrations/lib/table-utils";
 import { formatTicketCode, ticketQrPayload } from "@/features/qr-checkin/lib/qr-validation";
 import { checkPayment, needsOnlinePayment, payRegistration } from "@/features/payments/mercado-pago";
+import { King, Knight } from "@/features/tournaments/components/chess-pieces";
+import {
+  BoardCover,
+  BottomBar,
+  BrandMark,
+  CategoryTicket,
+  CodeCells,
+  DraftTicket,
+  ErrorText,
+  Field,
+  PawnTrack,
+  PrimaryButton,
+  PrivacyNote,
+  ageLabel,
+  display,
+  formatMoney,
+  formatPrice,
+  inputClass,
+  linkClass,
+  order,
+  spotsLeft,
+} from "@/features/tournaments/components/purchase-ui";
 import { renderTicketImage } from "@/features/tournaments/lib/ticket-image";
 import {
   createRegistration,
@@ -47,6 +65,7 @@ import {
 import {
   CURP_LENGTH,
   checkCurp,
+  checkNameMatchesCurp,
   formatPhone,
   isValidPhone,
   normalizeCurp,
@@ -68,16 +87,21 @@ const RESEND_SECONDS = 60; // matches auth.email.max_frequency
 /* Helpers                                                                    */
 /* ------------------------------------------------------------------------- */
 
-function formatAgeBadge(cat: TournamentCategory): string {
-  if (cat.ageFilter === "Libre") return "Todas las edades";
-  if (cat.ageFilter === "Personalizado") {
-    if (cat.minAge && cat.maxAge) return `${cat.minAge}–${cat.maxAge} años`;
-    if (cat.maxAge) return `Hasta ${cat.maxAge} años`;
-    if (cat.minAge) return `Desde ${cat.minAge} años`;
-    return "Edad personalizada";
+/** Cambia de pantalla con el boleto en movimiento, donde el navegador lo permite. */
+function withTransition(update: () => void) {
+  if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    update();
+    return;
   }
-  return cat.ageFilter;
+  const transition = document.startViewTransition(() => flushSync(update));
+  transition.ready.catch(() => {}); // pestaña oculta o transición interrumpida: el cambio ya se hizo
+  transition.finished.catch(() => {});
 }
+
+const NAME_ERRORS = {
+  mismatch: "El nombre no coincide con la CURP. Escríbelo completo, como aparece en ella.",
+  missing_surname: "Falta el segundo apellido, como aparece en la CURP.",
+};
 
 function ticketPayload(t: Registration): string {
   return ticketQrPayload(t);
@@ -97,10 +121,6 @@ function formatShortDate(value: string): string {
   return `${day.charAt(0).toUpperCase()}${day.slice(1)} · ${time}`;
 }
 
-function formatMoney(value: number): string {
-  return `$${value.toLocaleString("es-MX")}`;
-}
-
 function ageOn(isoDob: string, onDate: string): number {
   const dob = new Date(`${isoDob}T00:00:00`);
   const ref = new Date(onDate);
@@ -110,10 +130,6 @@ function ageOn(isoDob: string, onDate: string): number {
     (ref.getMonth() === dob.getMonth() && ref.getDate() < dob.getDate());
   if (beforeBirthday) age -= 1;
   return age;
-}
-
-function spotsLeft(cat: TournamentCategory): number {
-  return Math.max(0, (cat.spots_total || 0) - (cat.spots_taken || 0));
 }
 
 /* ------------------------------------------------------------------------- */
@@ -126,6 +142,11 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("category");
+  const go = useCallback((next: Step) => withTransition(() => setStep(next)), []);
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [step]);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   const [selectedCategory, setSelectedCategory] = useState<TournamentCategory | null>(null);
@@ -135,12 +156,14 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   const [authReady, setAuthReady] = useState(false);
   const [otpEmail, setOtpEmail] = useState("");
   const otpInput = useRef<HTMLInputElement>(null);
+  const [otpCode, setOtpCode] = useState("");
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpError, setOtpError] = useState("");
   const [resendIn, setResendIn] = useState(0);
 
   // Player data
   const [buyerName, setBuyerName] = useState("");
+  const [editingName, setEditingName] = useState(false);
   const [buyerCurp, setBuyerCurp] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
   const [buyerCity, setBuyerCity] = useState("");
@@ -315,7 +338,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   const showExistingTicket = (t: Registration) => {
     setActiveTicket(t);
     setTicketIsExisting(true);
-    setStep("ticket");
+    go("ticket");
   };
 
   /** Fetches the buyer's ticket for this tournament; shows it and returns true if there is one. */
@@ -335,7 +358,8 @@ export function TournamentPublicView({ slug }: { slug: string }) {
       showExistingTicket(myTickets[0]);
       return;
     }
-    setSelectedCategory(cat);
+    // Antes de la transición, para que sea este boleto el que viaja al siguiente paso.
+    flushSync(() => setSelectedCategory(cat));
     setRegisterError("");
     // Returning buyers: reuse contact details from their last ticket.
     const last = myTickets[0];
@@ -344,11 +368,12 @@ export function TournamentPublicView({ slug }: { slug: string }) {
       if (!buyerCity && last.city) setBuyerCity(last.city);
       if (!buyerClub && last.club) setBuyerClub(last.club);
     }
-    setStep(authEmail ? "details" : "email");
+    go(authEmail ? "details" : "email");
   };
 
   const clearCode = () => {
     if (otpInput.current) otpInput.current.value = "";
+    setOtpCode("");
   };
 
   const sendCode = async (email: string) => {
@@ -373,7 +398,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
     e.preventDefault();
     const email = formValue(e.currentTarget, "buyer-email").trim();
     setOtpEmail(email);
-    if (await sendCode(email)) setStep("code");
+    if (await sendCode(email)) go("code");
   };
 
   const verifyCode = async (code: string) => {
@@ -392,7 +417,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
     }
     const alreadyBought = await showTicketIfAlreadyBought();
     setOtpLoading(false);
-    if (!alreadyBought) setStep(selectedCategory ? "details" : "category");
+    if (!alreadyBought) go(selectedCategory ? "details" : "category");
   };
 
   const handleChangeEmail = async () => {
@@ -400,12 +425,14 @@ export function TournamentPublicView({ slug }: { slug: string }) {
     setMyTickets([]);
     setActiveTicket(null);
     setOtpError("");
-    setStep(selectedCategory ? "email" : "category");
+    go(selectedCategory ? "email" : "category");
   };
 
   const curpCheck = checkCurp(buyerCurp);
   const curpComplete = buyerCurp.length === CURP_LENGTH;
   const playerAge = curpCheck.ok && tournament ? ageOn(curpCheck.birthDate, tournament.date) : null;
+  // Con la CURP completa se compara el nombre, pero no a media palabra.
+  const nameCheck = curpCheck.ok && buyerName.trim() && !editingName ? checkNameMatchesCurp(buyerName, curpCheck.curp) : null;
   const phoneComplete = phoneDigits(buyerPhone).length > 0 && isValidPhone(buyerPhone);
 
   const wrongAge =
@@ -433,6 +460,15 @@ export function TournamentPublicView({ slug }: { slug: string }) {
           ? "La CURP debe tener 18 caracteres."
           : "La CURP no es válida. Revísala letra por letra."
       );
+      return;
+    }
+    const nameMatch = checkNameMatchesCurp(name, curp.curp);
+    if (nameMatch !== "match") {
+      // El aviso sale junto al nombre: se muestra y se lleva a la vista.
+      setBuyerCurp(curp.curp);
+      setEditingName(false);
+      setRegisterError("");
+      document.getElementById("player-name")?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
     if (!ageFitsCategory(ageOn(curp.birthDate, tournament.date), selectedCategory)) {
@@ -472,7 +508,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
       setTicketIsExisting(false);
       setBuyerName("");
       setBuyerCurp("");
-      setStep("ticket");
+      go("ticket");
       void refreshTournament();
       if (needsOnlinePayment(created, tournament)) await goToPayment(created);
     } catch {
@@ -497,8 +533,8 @@ export function TournamentPublicView({ slug }: { slug: string }) {
 
   const openTicket = (t: Registration) => {
     setActiveTicket(t);
-    setTicketIsExisting(false);
-    setStep("ticket");
+    setTicketIsExisting(true);
+    go("ticket");
   };
 
   /** Saves the whole ticket as an image: share sheet on phones (→ "Guardar imagen"), download elsewhere. */
@@ -547,25 +583,27 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   };
 
   const goBack = () => {
-    if (step === "email" || step === "details" || step === "ticket") setStep("category");
-    else if (step === "code") setStep("email");
+    if (step === "email" || step === "details" || step === "ticket") go("category");
+    else if (step === "code") go("email");
   };
 
   /* ------------------------------- render -------------------------------- */
 
   if (loading) {
     return (
-      <div className="min-h-dvh bg-[#F3F8EF]">
-        <div className="bg-[#1F4A24] px-4 pt-5 pb-6">
-          <div className="mx-auto max-w-md">
-            <div className="h-6 w-32 rounded-xl bg-white/10" />
-            <div className="mt-5 h-8 w-3/4 rounded-xl bg-white/10" />
-            <div className="mt-3 h-5 w-1/2 rounded-xl bg-white/10" />
+      <div className="purchase flex min-h-dvh flex-col bg-[#F3F8EF] lg:flex-row" aria-busy="true" aria-label="Cargando torneo">
+        <div className="rounded-b-[40px] bg-[#1F4A24] px-5 pt-5 pb-8 lg:w-[42%] lg:rounded-r-[56px] lg:rounded-bl-none lg:p-12">
+          <div className="waiting mx-auto max-w-md space-y-3 lg:mx-0">
+            <div className="h-9 w-36 rounded-full bg-white/10" />
+            <div className="mt-8 h-9 w-4/5 rounded-full bg-white/10" />
+            <div className="h-5 w-3/5 rounded-full bg-white/10" />
+            <div className="h-5 w-2/5 rounded-full bg-white/10" />
           </div>
         </div>
-        <div className="mx-auto max-w-md space-y-3 px-4 py-5">
-          <div className="skeleton-shimmer h-24 rounded-2xl" />
-          <div className="skeleton-shimmer h-24 rounded-2xl" />
+        <div className="mx-auto w-full max-w-md flex-1 space-y-3 px-4 py-8 lg:self-center">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="skeleton-shimmer h-[84px] rounded-[26px]" />
+          ))}
         </div>
       </div>
     );
@@ -573,13 +611,12 @@ export function TournamentPublicView({ slug }: { slug: string }) {
 
   if (error || !tournament) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-[#1F4A24] px-5">
+      <div className="purchase grid min-h-dvh place-items-center bg-[#1F4A24] px-6">
         <div className="w-full max-w-sm text-center text-white">
-          <BrandMark />
-          <h1 className="mt-8 text-2xl font-bold">Este enlace no está disponible</h1>
+          <King className="king-falls mx-auto h-24 w-24 text-[#81B64C]" />
+          <h1 className={`${display} mt-8 text-3xl leading-tight font-extrabold text-balance`}>Este enlace no está disponible</h1>
           <p className="mt-3 text-base leading-relaxed text-[#C6DDB8]">
-            {error || "El torneo no existe o todavía no está publicado."} Pide al organizador el
-            enlace correcto.
+            {error || "El torneo no existe o todavía no está publicado."} Pide al organizador el enlace correcto.
           </p>
         </div>
       </div>
@@ -587,65 +624,72 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   }
 
   const prize = tournament.prize_mxn || tournament.prizeMoney || 0;
-  const flowSteps = authEmail ? ["Categoría", "Datos"] : ["Categoría", "Correo", "Datos"];
+  const flowSteps = authEmail ? ["Categoría", "Datos", "Boleto"] : ["Categoría", "Correo", "Datos", "Boleto"];
   const flowIndex =
-    step === "category" ? 0 : step === "email" || step === "code" ? 1 : flowSteps.length - 1;
-  const inPurchaseFlow = step === "category" || step === "email" || step === "code" || step === "details";
+    step === "category" ? 0 : step === "email" || step === "code" ? 1 : step === "details" ? flowSteps.length - 2 : flowSteps.length - 1;
   const hasInfo = Boolean(tournament.description || tournament.rules);
+  const ticketActive = activeTicket ? isActiveRegistration(activeTicket) : false;
+  const paysAtDoor =
+    activeTicket && !unpaidTicket && ticketActive && activeTicket.payment_status === "Pendiente"
+      ? Number(activeTicket.payment_amount ?? 0)
+      : 0;
 
   return (
-    // One screen, no page scroll: header + content + action bar share the
-    // dynamic viewport height (it shrinks with the mobile keyboard).
-    <div className="flex h-dvh flex-col overflow-hidden bg-[#F3F8EF] text-[#1C2B1F]">
-      {/* ------------------------------ header ------------------------------ */}
-      <header className="shrink-0 bg-[#1F4A24] text-white">
-        <div className="mx-auto max-w-md px-4 pt-[max(env(safe-area-inset-top),12px)] pb-3">
+    // En celular todo se desplaza junto; en computadora la portada queda fija a la izquierda.
+    <div
+      ref={scroller}
+      className="purchase flex h-dvh flex-col overflow-x-hidden overflow-y-auto bg-[#F3F8EF] [scrollbar-width:none] text-[#1C2B1F] lg:flex-row lg:overflow-hidden"
+    >
+      {/* ------------------------------ portada ------------------------------ */}
+      <header
+        className={`relative shrink-0 overflow-hidden rounded-b-[40px] bg-[#1F4A24] text-white lg:flex lg:w-[42%] lg:rounded-r-[56px] lg:rounded-bl-none ${
+          step === "category" ? "" : "hidden"
+        }`}
+      >
+        <Knight className="knight-move pointer-events-none absolute -right-8 -bottom-9 h-[272px] w-[229px] text-[#2B6131] lg:-right-14 lg:-bottom-24 lg:h-[470px] lg:w-[395px]" />
+        <div className="relative mx-auto flex w-full max-w-md flex-col px-5 pt-[max(env(safe-area-inset-top),16px)] pb-7 lg:mx-0 lg:max-w-none lg:px-12 lg:py-10">
           <div className="flex h-10 items-center justify-between gap-3">
-            {step === "category" ? (
-              <BrandMark />
-            ) : (
-              <button
-                type="button"
-                onClick={goBack}
-                className="-ml-2 inline-flex h-10 min-w-0 items-center gap-1.5 rounded-full pr-3 pl-2 active:bg-white/10"
-              >
-                <ArrowLeft className="h-5 w-5 shrink-0" />
-                <span className="truncate text-[15px] font-semibold">{tournament.name}</span>
-              </button>
-            )}
+            <BrandMark />
             {authEmail && myTickets[0] && step !== "ticket" && (
               <button
                 type="button"
                 onClick={() => openTicket(myTickets[0])}
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[13px] font-semibold active:bg-white/20"
+                className="pop inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold text-[#1F4A24] active:scale-95"
               >
-                <Ticket className="h-4 w-4 text-[#81B64C]" />
+                <Ticket className="h-4 w-4" />
                 Mi boleto
               </button>
             )}
           </div>
 
-          {step === "category" && (
-            <div className="mt-2">
-              <h1 className="line-clamp-2 text-[22px] leading-tight font-bold tracking-tight">
-                {tournament.name}
-              </h1>
-              <p className="mt-1.5 flex items-center gap-1.5 truncate text-[13px] text-[#DCE8D4]">
-                <Calendar className="h-3.5 w-3.5 shrink-0 text-[#81B64C]" />
-                <span className="truncate">
-                  {formatShortDate(tournament.date)}
-                  {tournament.venue ? ` · ${tournament.venue}` : ""}
-                </span>
-              </p>
-              <div className="mt-2 flex items-center gap-1.5 text-[12px]">
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1">
-                  <Clock className="h-3.5 w-3.5 text-[#81B64C]" />
-                  {tournament.time_control} · {tournament.rounds} rondas
-                </span>
+          <div className="lg:my-auto">
+            <h1
+              className={`${display} rise mt-5 max-w-[14ch] text-[34px] leading-[1.05] font-extrabold text-balance break-words lg:max-w-[16ch] lg:text-[56px]`}
+            >
+              {tournament.name}
+            </h1>
+            <ul className="rise mt-4 space-y-1.5 text-[15px] text-[#DCE8D4] lg:mt-6 lg:space-y-2.5 lg:text-lg" style={order(2)}>
+              <li className="flex items-center gap-2.5">
+                <Calendar className="h-[18px] w-[18px] shrink-0 text-[#A8D97C]" />
+                {formatShortDate(tournament.date)}
+              </li>
+              <li className="flex items-start gap-2.5">
+                <MapPin className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[#A8D97C]" />
+                <span className="line-clamp-2 max-w-[26ch]">{tournament.venue || tournament.modality}</span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <Clock className="h-[18px] w-[18px] shrink-0 text-[#A8D97C]" />
+                {tournament.time_control}, {tournament.rounds} rondas
+              </li>
+            </ul>
+            {(prize > 0 || hasInfo) && (
+              <div className="rise mt-5 flex flex-wrap items-center gap-2.5" style={order(4)}>
                 {prize > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#81B64C] px-2.5 py-1 font-semibold text-[#14210C]">
-                    <Trophy className="h-3.5 w-3.5" />
-                    {formatMoney(prize)}
+                  <span
+                    className={`${display} inline-flex h-10 items-center gap-2 rounded-full bg-[#81B64C] px-4 text-base font-bold whitespace-nowrap text-[#14210C]`}
+                  >
+                    <Trophy className="h-[18px] w-[18px]" />
+                    {formatMoney(prize)} en premios
                   </span>
                 )}
                 {hasInfo && (
@@ -653,525 +697,547 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                     type="button"
                     onClick={() => setDetailsOpen(true)}
                     aria-label="Ver detalles y reglas"
-                    className="ml-auto inline-flex h-7 items-center gap-1 rounded-full px-2 font-semibold text-[#A8C98A] active:bg-white/10"
+                    className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-[#1F4A24] px-4 text-sm font-bold text-[#DCE8D4] ring-2 ring-[#4C8050] transition hover:bg-[#2F6A35] active:scale-95"
                   >
-                    <Info className="h-4 w-4" />
+                    <ScrollText className="h-4 w-4" />
                     Reglas
                   </button>
                 )}
               </div>
-            </div>
-          )}
-
-          {inPurchaseFlow && (
-            <ol className="mt-3 flex gap-1.5" aria-label="Progreso de compra">
-              {flowSteps.map((label, i) => (
-                <li key={label} className="flex-1" aria-current={i === flowIndex ? "step" : undefined}>
-                  <div className={`h-1 rounded-full ${i <= flowIndex ? "bg-[#81B64C]" : "bg-white/15"}`} />
-                  <p
-                    className={`mt-1 text-[10px] font-semibold tracking-wide uppercase ${
-                      i === flowIndex ? "text-white" : "text-[#93B585]"
-                    }`}
-                  >
-                    {label}
-                  </p>
-                </li>
-              ))}
-            </ol>
-          )}
+            )}
+          </div>
         </div>
       </header>
 
-      {/* Safety net only: content is sized to fit; this scrolls just if a very
-          small screen or the open keyboard leaves too little room. */}
-      <main className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col overflow-y-auto px-4 pt-4 pb-3 [scrollbar-width:none]">
-        {/* --------------------------- 1. category --------------------------- */}
-        {step === "category" && (
-          <section aria-labelledby="cat-title" className="flex flex-1 flex-col">
-            <h2 id="cat-title" className="text-lg font-bold">
-              ¿En qué categoría juegas?
-            </h2>
-
-            {saleClosed && closeAt && (
-              <p role="status" className="mt-3 rounded-2xl bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
-                La venta de boletos cerró el{" "}
-                {closeAt.toLocaleDateString("es-MX", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })}.
-              </p>
-            )}
-            {categories.length === 0 ? (
-              <p className="mt-3 rounded-2xl border border-dashed border-[#C9DABD] bg-white p-6 text-center text-sm text-[#5C6B5F]">
-                Todavía no hay categorías a la venta.
-              </p>
-            ) : (
-              <ul className="mt-3 space-y-2.5">
-                {categories.map((cat) => {
-                  const left = spotsLeft(cat);
-                  const soldOut = left <= 0;
-                  const few = !soldOut && left <= 5;
-                  return (
-                    <li key={cat.id}>
-                      <button
-                        type="button"
-                        disabled={soldOut || saleClosed}
-                        onClick={() => chooseCategory(cat as TournamentCategory)}
-                        className="flex w-full items-center gap-3 rounded-2xl border border-[#DCE8D4] bg-white px-4 py-3 text-left shadow-sm transition active:scale-[0.99] active:border-[#81B64C] disabled:opacity-55 disabled:active:scale-100"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="flex items-baseline gap-2">
-                            <span className="truncate text-base font-bold">{cat.name}</span>
-                            {formatAgeBadge(cat).toLowerCase() !== cat.name.toLowerCase() && (
-                              <span className="truncate text-[11px] font-semibold tracking-wide text-[#6A9A3D] uppercase">
-                                {formatAgeBadge(cat)}
-                              </span>
-                            )}
-                          </p>
-                          <p
-                            className={`mt-0.5 inline-flex items-center gap-1 text-[13px] ${
-                              soldOut
-                                ? "font-semibold text-[#B91C1C]"
-                                : few
-                                  ? "font-semibold text-[#B45309]"
-                                  : "text-[#5C6B5F]"
-                            }`}
-                          >
-                            <Users className="h-3.5 w-3.5" />
-                            {soldOut ? "Agotado" : few ? `¡Quedan ${left}!` : `${left} lugares`}
-                          </p>
-                        </div>
-                        <p className="text-lg font-bold">
-                          {formatMoney(cat.price_mxn)}
-                          <span className="ml-0.5 text-[11px] font-medium text-[#5C6B5F]">MXN</span>
-                        </p>
-                        {!soldOut && <ChevronRight className="h-5 w-5 shrink-0 text-[#B3D19F]" />}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            <p className="mt-auto flex items-start gap-2 pt-3 text-[12px] leading-snug text-[#5C6B5F]">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#81B64C]" />
-              Tu boleto es un QR personal que presentas el día del torneo.
-            </p>
-          </section>
-        )}
-
-        {/* ----------------------------- 2. email ---------------------------- */}
-        {step === "email" && (
-          <section>
-            <SelectedSummary cat={selectedCategory} onChange={() => setStep("category")} />
-            <h2 className="mt-4 text-lg font-bold">¿A qué correo enviamos tu boleto?</h2>
-            <p className="mt-0.5 text-sm text-[#5C6B5F]">Te mandamos un código para confirmarlo. Sin contraseñas.</p>
-            <form id="email-form" onSubmit={(e) => void handleSendCode(e)} className="mt-3">
-              <label htmlFor="buyer-email" className="sr-only">
-                Correo
-              </label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-[#7F9384]" />
-                <input
-                  id="buyer-email"
-                  name="buyer-email"
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  enterKeyHint="send"
-                  required
-                  autoFocus
-                  defaultValue={otpEmail}
-                  placeholder="tucorreo@ejemplo.com"
-                  className={`${inputClass} pl-12`}
-                />
-              </div>
-              <ErrorText message={otpError} />
-              <PrivacyNote />
-            </form>
-          </section>
-        )}
-
-        {/* ------------------------------ 3. code ---------------------------- */}
-        {step === "code" && (
-          <section>
-            <h2 className="text-lg font-bold">Revisa tu correo</h2>
-            <p className="mt-0.5 text-sm leading-snug text-[#5C6B5F]">
-              Lo enviamos a <strong className="text-[#1C2B1F]">{otpEmail}</strong>. Toca el enlace del
-              correo o escribe aquí el código. Revisa spam si no llega.
-            </p>
-            <form
-              id="code-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void verifyCode(formValue(e.currentTarget, "otp").replace(/\D/g, ""));
-              }}
-              className="mt-3"
-            >
-              <label htmlFor="otp" className="sr-only">
-                Código de verificación
-              </label>
-              <input
-                id="otp"
-                name="otp"
-                ref={otpInput}
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                enterKeyHint="done"
-                pattern="[0-9]*"
-                maxLength={OTP_LENGTH}
-                autoFocus
-                onChange={(e) => {
-                  const code = e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH);
-                  if (e.target.value !== code) e.target.value = code;
-                  if (code.length === OTP_LENGTH) void verifyCode(code);
-                }}
-                placeholder="••••••"
-                aria-busy={otpLoading}
-                className="h-16 w-full rounded-2xl border-2 border-[#DCE8D4] bg-white text-center font-mono text-3xl font-bold tracking-[0.5em] text-[#1C2B1F] outline-none focus:border-[#81B64C]"
-              />
-              <ErrorText message={otpError} />
-            </form>
-            <div className="mt-2 flex items-center justify-between text-sm">
+      <div className="flex min-w-0 flex-1 flex-col lg:h-full lg:overflow-y-auto">
+        {step !== "category" && (
+          <div className="shrink-0 bg-[#1F4A24] text-white max-lg:rounded-b-[28px] lg:bg-transparent lg:text-[#1F4A24]">
+            <div className="mx-auto flex max-w-md items-center px-3 pt-[max(env(safe-area-inset-top),8px)] pb-2 lg:px-4 lg:pt-6">
               <button
                 type="button"
-                onClick={() => {
-                  setOtpError("");
-                  setStep("email");
-                }}
-                className="min-h-11 font-semibold text-[#5C6B5F]"
+                onClick={goBack}
+                className="inline-flex h-11 min-w-0 cursor-pointer items-center gap-2 rounded-full pr-4 pl-2.5 transition hover:bg-[#81B64C]/20 active:scale-95"
               >
-                Cambiar correo
-              </button>
-              <button
-                type="button"
-                disabled={resendIn > 0 || otpLoading}
-                onClick={() => void sendCode(otpEmail)}
-                className="min-h-11 font-semibold text-[#4F7F2A] disabled:text-[#7F9384]"
-              >
-                {resendIn > 0 ? `Reenviar en ${resendIn}s` : "Reenviar código"}
+                <ArrowLeft className="h-5 w-5 shrink-0" />
+                <span className="truncate text-[15px] font-bold lg:hidden">{tournament.name}</span>
+                <span className="hidden text-[15px] font-bold lg:inline">Volver</span>
               </button>
             </div>
-          </section>
+          </div>
         )}
 
-        {/* ----------------------------- 4. details -------------------------- */}
-        {step === "details" && selectedCategory && (
-          <section>
-            {/* Category + verified email in one compact card */}
-            <div className="rounded-2xl border border-[#DCE8D4] bg-white">
-              <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-                <p className="min-w-0 truncate text-[15px] font-bold">
-                  {selectedCategory.name} · {formatMoney(selectedCategory.price_mxn)}
+        <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 pt-4 pb-2 lg:pt-6">
+          {(step !== "ticket" || !ticketIsExisting) && (
+            <PawnTrack steps={flowSteps} current={flowIndex} crowned={step === "ticket" && ticketActive && !unpaidTicket} />
+          )}
+
+          {/* --------------------------- 1. categoría --------------------------- */}
+          {step === "category" && (
+            <section aria-labelledby="cat-title" className="mt-5 pb-8">
+              <h2 id="cat-title" className={`${display} text-2xl font-extrabold`}>
+                ¿En qué categoría juegas?
+              </h2>
+
+              {saleClosed && closeAt && (
+                <p role="status" className="mt-3 rounded-[20px] bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
+                  La venta de boletos cerró el{" "}
+                  {closeAt.toLocaleDateString("es-MX", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })}.
                 </p>
+              )}
+              {categories.length === 0 ? (
+                <p className="mt-3 rounded-[26px] border-2 border-dashed border-[#C9DABD] bg-white p-8 text-center text-[15px] text-[#5C6B5F]">
+                  Todavía no hay categorías a la venta.
+                </p>
+              ) : (
+                <ul className="mt-4 space-y-3">
+                  {categories.map((cat, i) => {
+                    const left = spotsLeft(cat);
+                    const soldOut = left <= 0;
+                    const few = !soldOut && left <= 5;
+                    const off = soldOut || saleClosed;
+                    return (
+                      <li key={cat.id} className="rise" style={order(i + 2)}>
+                        <button
+                          type="button"
+                          disabled={off}
+                          onClick={() => chooseCategory(cat as TournamentCategory)}
+                          style={selectedCategory?.id === cat.id ? { viewTransitionName: "ticket" } : undefined}
+                          className="ticket-shadow block w-full rounded-[26px] text-left transition duration-200 outline-offset-4 outline-[#2A6B2E] enabled:cursor-pointer enabled:hover:-translate-y-0.5 enabled:active:scale-[0.975] disabled:cursor-not-allowed"
+                        >
+                          <CategoryTicket
+                            cat={cat}
+                            muted={off}
+                            stub={
+                              <>
+                                <span
+                                  className={`${display} text-[22px] leading-none font-extrabold ${soldOut ? "line-through decoration-2" : ""}`}
+                                >
+                                  {formatPrice(cat.price_mxn)}
+                                </span>
+                                {cat.price_mxn > 0 && <span className="mt-1 text-[11px] font-semibold">MXN</span>}
+                              </>
+                            }
+                          >
+                            <span className={`${display} block text-[18px] leading-tight font-bold text-balance ${off ? "text-[#5C6B5F]" : ""}`}>
+                              {cat.name}
+                            </span>
+                            <span className="mt-1 block text-[13px] leading-snug text-[#4A5A4D]">
+                              {ageLabel(cat)}
+                              <span className={`block ${soldOut ? "font-bold text-[#B91C1C]" : few ? "font-bold text-[#92400E]" : ""}`}>
+                                {soldOut ? "Agotado" : left === 1 ? "¡Queda 1!" : few ? `¡Quedan ${left}!` : `${left} lugares`}
+                              </span>
+                            </span>
+                          </CategoryTicket>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {/* ----------------------------- 2. correo ---------------------------- */}
+          {step === "email" && (
+            <section className="mt-4">
+              <DraftTicket
+                cat={selectedCategory}
+                lines={[formatShortDate(tournament.date).split(" · ")[0]]}
+                onChange={() => go("category")}
+              />
+              <h2 className={`${display} rise mt-6 text-2xl leading-tight font-extrabold text-balance`}>¿A qué correo enviamos tu boleto?</h2>
+              <p className="rise mt-1.5 text-[15px] text-[#4A5A4D]" style={order(1)}>
+                Te mandamos un código para confirmarlo. Sin contraseñas.
+              </p>
+              <form id="email-form" onSubmit={(e) => void handleSendCode(e)} onChange={() => setOtpError("")} className="rise mt-4" style={order(2)}>
+                <label htmlFor="buyer-email" className="sr-only">
+                  Correo
+                </label>
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute top-1/2 left-5 h-5 w-5 -translate-y-1/2 text-[#5C6B5F]" />
+                  <input
+                    id="buyer-email"
+                    name="buyer-email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    enterKeyHint="send"
+                    required
+                    autoFocus
+                    defaultValue={otpEmail}
+                    placeholder="tucorreo@ejemplo.com"
+                    className={`${inputClass} pl-13`}
+                  />
+                </div>
+                <ErrorText message={otpError} />
+                <PrivacyNote />
+              </form>
+            </section>
+          )}
+
+          {/* ------------------------------ 3. código ---------------------------- */}
+          {step === "code" && (
+            <section className="mt-4">
+              <DraftTicket cat={selectedCategory} lines={[otpEmail]} onChange={() => go("category")} />
+              <h2 className={`${display} rise mt-6 text-2xl font-extrabold`}>Revisa tu correo</h2>
+              <p className="rise mt-1.5 text-[15px] leading-snug text-[#4A5A4D]" style={order(1)}>
+                Escribe el código que enviamos a <strong className="break-all text-[#1C2B1F]">{otpEmail}</strong> o toca el enlace
+                del correo. Revisa spam si no llega.
+              </p>
+              <form
+                id="code-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void verifyCode(formValue(e.currentTarget, "otp").replace(/\D/g, ""));
+                }}
+                className="rise mt-5"
+                style={order(2)}
+              >
+                <label htmlFor="otp" className="sr-only">
+                  Código de verificación
+                </label>
+                <CodeCells value={otpCode} length={OTP_LENGTH} busy={otpLoading}>
+                  <input
+                    id="otp"
+                    name="otp"
+                    ref={otpInput}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    enterKeyHint="done"
+                    pattern="[0-9]*"
+                    maxLength={OTP_LENGTH}
+                    autoFocus
+                    onChange={(e) => {
+                      const code = e.target.value.replace(/\D/g, "").slice(0, OTP_LENGTH);
+                      if (e.target.value !== code) e.target.value = code;
+                      setOtpCode(code);
+                      setOtpError("");
+                      if (code.length === OTP_LENGTH) void verifyCode(code);
+                    }}
+                    aria-busy={otpLoading}
+                    className="absolute inset-0 h-full w-full cursor-text rounded-[20px] bg-transparent text-center text-base text-transparent caret-transparent outline-none selection:bg-transparent"
+                  />
+                </CodeCells>
+                <ErrorText message={otpError} />
+              </form>
+              <div className="mt-2 flex items-center justify-between px-1 text-sm">
                 <button
                   type="button"
-                  onClick={() => setStep("category")}
-                  className="min-h-9 shrink-0 text-sm font-semibold text-[#4F7F2A]"
+                  onClick={() => {
+                    setOtpError("");
+                    go("email");
+                  }}
+                  className={`min-h-11 cursor-pointer ${linkClass}`}
                 >
-                  Cambiar
+                  Cambiar correo
+                </button>
+                <button
+                  type="button"
+                  disabled={resendIn > 0 || otpLoading}
+                  onClick={() => void sendCode(otpEmail)}
+                  className={`min-h-11 cursor-pointer tabular-nums disabled:cursor-default disabled:text-[#5C6B5F] disabled:no-underline ${linkClass}`}
+                >
+                  {resendIn > 0 ? `Reenviar en ${resendIn}s` : "Reenviar código"}
                 </button>
               </div>
-              <div className="flex items-center justify-between gap-3 border-t border-[#EAF2E4] px-4 py-2">
-                <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-[#245C28]">
-                  <Check className="h-4 w-4 shrink-0" />
+            </section>
+          )}
+
+          {/* ----------------------------- 4. datos -------------------------- */}
+          {step === "details" && selectedCategory && (
+            <section className="mt-4">
+              <DraftTicket
+                cat={selectedCategory}
+                lines={[buyerName.trim() || "Nombre del jugador"]}
+                onChange={() => go("category")}
+              />
+              <p className="mt-2 flex items-center justify-between gap-3 px-1 text-[13px] text-[#2A6B2E]">
+                <span className="flex min-w-0 items-center gap-1.5 font-medium">
+                  <Check className="h-4 w-4 shrink-0" strokeWidth={3} />
                   <span className="truncate">{authEmail}</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleChangeEmail()}
-                  aria-label="Usar otro correo"
-                  className="inline-flex min-h-9 shrink-0 items-center gap-1 text-[13px] font-semibold text-[#5C6B5F]"
+                  className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 ${linkClass}`}
                 >
                   <LogOut className="h-4 w-4" />
-                  Otro
+                  Usar otro
                 </button>
-              </div>
-            </div>
+              </p>
 
-            <form id="details-form" onSubmit={(e) => void handleRegister(e)} className="mt-3 space-y-2.5" noValidate>
-              <Field id="player-name" label="Nombre completo del jugador">
-                <input
-                  id="player-name"
-                  name="player-name"
-                  type="text"
-                  autoComplete="name"
-                  autoCapitalize="words"
-                  enterKeyHint="next"
-                  required
-                  autoFocus
-                  maxLength={120}
-                  defaultValue={buyerName}
-                  onChange={(e) => setBuyerName(e.target.value)}
-                  className={inputClass}
-                />
-              </Field>
-
-              <Field
-                id="player-curp"
-                label="CURP"
-                aside={
-                  curpCheck.ok && playerAge !== null
-                    ? `${playerAge} años el día del torneo${wrongAge ? " · no entra en esta categoría" : ""}`
-                    : curpComplete
-                      ? "CURP no válida"
-                      : undefined
-                }
-                asideTone={(curpComplete && !curpCheck.ok) || wrongAge ? "error" : "ok"}
-                link={
-                  !buyerCurp
-                    ? { href: "https://www.gob.mx/curp/", label: "¿No la sabes? Consúltala" }
-                    : undefined
-                }
-              >
-                <input
-                  id="player-curp"
-                  name="player-curp"
-                  type="text"
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  autoComplete="off"
-                  spellCheck={false}
-                  enterKeyHint="next"
-                  maxLength={CURP_LENGTH}
-                  placeholder="18 letras y números"
-                  required
-                  defaultValue={buyerCurp}
-                  onChange={(e) => {
-                    const value = normalizeCurp(e.target.value);
-                    if (e.target.value !== value) e.target.value = value;
-                    setBuyerCurp(value);
-                  }}
-                  aria-invalid={curpComplete && !curpCheck.ok}
-                  className={`${inputClass} font-mono tracking-wider uppercase ${
-                    curpComplete && !curpCheck.ok ? "border-[#DC2626]" : ""
-                  }`}
-                />
-              </Field>
-
-              <Field
-                id="player-phone"
-                label="Celular"
-                aside={phoneComplete ? "✓" : undefined}
-              >
-                <input
-                  id="player-phone"
-                  name="player-phone"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel-national"
-                  enterKeyHint="done"
-                  placeholder="10 dígitos"
-                  required
-                  defaultValue={buyerPhone}
-                  onChange={(e) => {
-                    const value = formatPhone(e.target.value);
-                    if (e.target.value !== value) e.target.value = value;
-                    setBuyerPhone(value);
-                  }}
-                  className={inputClass}
-                />
-              </Field>
-
-              {!showOptional ? (
-                <button
-                  type="button"
-                  onClick={() => setShowOptional(true)}
-                  className="min-h-9 text-sm font-semibold text-[#4F7F2A]"
-                >
-                  + Ciudad y club (opcional)
-                </button>
-              ) : (
-                <div className="grid grid-cols-2 gap-2.5">
-                  <Field id="player-city" label="Ciudad">
+              <form id="details-form" onSubmit={(e) => void handleRegister(e)} onChange={() => setRegisterError("")} className="mt-3 space-y-3.5" noValidate>
+                <div className="rise">
+                  <Field
+                    id="player-name"
+                    label="Nombre completo del jugador"
+                    aside={nameCheck && nameCheck !== "match" ? NAME_ERRORS[nameCheck] : undefined}
+                    asideTone="error"
+                    done={nameCheck === "match"}
+                  >
                     <input
-                      id="player-city"
-                      name="player-city"
+                      id="player-name"
+                      name="player-name"
                       type="text"
-                      autoComplete="address-level2"
+                      autoComplete="name"
                       autoCapitalize="words"
                       enterKeyHint="next"
-                      maxLength={80}
-                      defaultValue={buyerCity}
-                      onChange={(e) => setBuyerCity(e.target.value)}
-                      className={inputClass}
+                      required
+                      autoFocus
+                      maxLength={120}
+                      placeholder="Nombre y dos apellidos"
+                      defaultValue={buyerName}
+                      onChange={(e) => setBuyerName(e.target.value)}
+                      onFocus={() => setEditingName(true)}
+                      onBlur={() => setEditingName(false)}
+                      aria-invalid={nameCheck !== null && nameCheck !== "match"}
+                      aria-describedby="player-name-hint"
+                      className={`${inputClass} ${nameCheck === "match" ? "pr-13" : ""} ${
+                        nameCheck && nameCheck !== "match" ? "border-[#DC2626]!" : ""
+                      }`}
                     />
                   </Field>
-                  <Field id="player-club" label="Club">
+                </div>
+
+                <div className="rise" style={order(1)}>
+                  <Field
+                    id="player-curp"
+                    label="CURP"
+                    aside={
+                      curpCheck.ok && playerAge !== null
+                        ? wrongAge
+                          ? `Tendrá ${playerAge} años el día del torneo y no entra en esta categoría.`
+                          : `${playerAge} años el día del torneo`
+                        : curpComplete
+                          ? "Esta CURP no es válida. Revísala letra por letra."
+                          : undefined
+                    }
+                    asideTone={(curpComplete && !curpCheck.ok) || wrongAge ? "error" : "ok"}
+                    done={curpCheck.ok && !wrongAge}
+                    link={!buyerCurp ? { href: "https://www.gob.mx/curp/", label: "¿No la sabes? Consúltala" } : undefined}
+                  >
                     <input
-                      id="player-club"
-                      name="player-club"
+                      id="player-curp"
+                      name="player-curp"
                       type="text"
-                      autoCapitalize="words"
+                      autoCapitalize="characters"
+                      autoCorrect="off"
+                      autoComplete="off"
+                      spellCheck={false}
+                      enterKeyHint="next"
+                      maxLength={CURP_LENGTH}
+                      placeholder="18 letras y números"
+                      required
+                      defaultValue={buyerCurp}
+                      onChange={(e) => {
+                        const value = normalizeCurp(e.target.value);
+                        if (e.target.value !== value) e.target.value = value;
+                        setBuyerCurp(value);
+                      }}
+                      aria-invalid={(curpComplete && !curpCheck.ok) || wrongAge}
+                      aria-describedby="player-curp-hint"
+                      className={`${inputClass} uppercase placeholder:normal-case ${buyerCurp ? "font-mono tracking-wide" : ""} ${
+                        (curpComplete && !curpCheck.ok) || wrongAge ? "border-[#DC2626]!" : ""
+                      }`}
+                    />
+                  </Field>
+                </div>
+
+                <div className="rise" style={order(2)}>
+                  <Field id="player-phone" label="Celular" done={phoneComplete}>
+                    <input
+                      id="player-phone"
+                      name="player-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel-national"
                       enterKeyHint="done"
-                      maxLength={80}
-                      defaultValue={buyerClub}
-                      onChange={(e) => setBuyerClub(e.target.value)}
+                      placeholder="10 dígitos"
+                      required
+                      defaultValue={buyerPhone}
+                      onChange={(e) => {
+                        const value = formatPhone(e.target.value);
+                        if (e.target.value !== value) e.target.value = value;
+                        setBuyerPhone(value);
+                      }}
                       className={inputClass}
                     />
                   </Field>
                 </div>
-              )}
 
-              <ErrorText message={registerError} />
-              <PrivacyNote />
-            </form>
-          </section>
-        )}
+                {!showOptional ? (
+                  <button type="button" onClick={() => setShowOptional(true)} className={`min-h-10 cursor-pointer px-1 text-sm ${linkClass}`}>
+                    Agregar ciudad y club (opcional)
+                  </button>
+                ) : (
+                  <div className="rise grid grid-cols-2 gap-2.5">
+                    <Field id="player-city" label="Ciudad">
+                      <input
+                        id="player-city"
+                        name="player-city"
+                        type="text"
+                        autoComplete="address-level2"
+                        autoCapitalize="words"
+                        enterKeyHint="next"
+                        maxLength={80}
+                        defaultValue={buyerCity}
+                        onChange={(e) => setBuyerCity(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
+                    <Field id="player-club" label="Club">
+                      <input
+                        id="player-club"
+                        name="player-club"
+                        type="text"
+                        autoCapitalize="words"
+                        enterKeyHint="done"
+                        maxLength={80}
+                        defaultValue={buyerClub}
+                        onChange={(e) => setBuyerClub(e.target.value)}
+                        className={inputClass}
+                      />
+                    </Field>
+                  </div>
+                )}
 
-        {/* ------------------------------ ticket ----------------------------- */}
-        {step === "ticket" && activeTicket && (
-          <section className="flex min-h-0 flex-1 flex-col">
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-[#1F4A24] text-white shadow-xl">
-              <div className="shrink-0 px-5 pt-4 pb-3 text-center">
-                <p className="inline-flex items-center gap-1.5 rounded-full bg-[#81B64C]/20 px-3 py-1 text-[11px] font-bold tracking-wide text-[#A8D97C] uppercase">
-                  {unpaidTicket ? <Clock className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
+                <ErrorText message={registerError} />
+                <PrivacyNote />
+              </form>
+            </section>
+          )}
+
+          {/* ------------------------------ boleto ----------------------------- */}
+          {step === "ticket" && activeTicket && (
+            <section className="mt-4 text-white" style={{ viewTransitionName: "ticket" }}>
+              <div className="ticket-top rounded-t-[32px] bg-[#1F4A24] px-6 pt-5 pb-5 text-center">
+                <p
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-bold ${
+                    unpaidTicket
+                      ? "bg-[#FEF3C7] text-[#92400E]"
+                      : ticketActive
+                        ? "bg-[#81B64C] text-[#14210C]"
+                        : "bg-[#FEE2E2] text-[#B91C1C]"
+                  }`}
+                >
+                  {unpaidTicket ? (
+                    <Clock className="h-4 w-4" />
+                  ) : ticketActive ? (
+                    <Check className="pop h-4 w-4" strokeWidth={3} />
+                  ) : (
+                    <X className="h-4 w-4" />
+                  )}
                   {unpaidTicket
                     ? "Falta pagar"
-                    : !isActiveRegistration(activeTicket)
-                    ? activeTicket.payment_status === "Reembolsado"
-                      ? "Boleto reembolsado"
-                      : "Boleto cancelado"
-                    : ticketIsExisting
-                      ? "Ya tienes tu boleto"
-                      : "Boleto confirmado"}
+                    : !ticketActive
+                      ? activeTicket.payment_status === "Reembolsado"
+                        ? "Boleto reembolsado"
+                        : "Boleto cancelado"
+                      : ticketIsExisting
+                        ? "Ya tienes tu boleto"
+                        : "Boleto confirmado"}
                 </p>
-                {!isActiveRegistration(activeTicket) && (
-                  <p role="status" className="mt-1.5 text-[13px] leading-snug font-semibold text-[#E7C77A]">
+                <h2 className={`${display} mt-3 line-clamp-2 text-[26px] leading-tight font-extrabold text-balance`}>
+                  {activeTicket.full_name}
+                </h2>
+                <p className="mt-1 text-sm leading-snug text-[#C6DDB8]">
+                  {categoryName(activeTicket.category_id)}
+                  <br />
+                  {formatShortDate(tournament.date)}
+                </p>
+                {!ticketActive && (
+                  <p role="status" className="mt-2 text-[13px] leading-snug font-semibold text-[#FEE2E2]">
                     Este boleto ya no es válido para entrar. Si es un error, habla con el organizador.
                   </p>
                 )}
-                {ticketIsExisting && !unpaidTicket && isActiveRegistration(activeTicket) && (
-                  <p role="status" className="mt-1.5 text-[12px] leading-snug text-[#E7C77A]">
+                {ticketIsExisting && !unpaidTicket && ticketActive && (
+                  <p role="status" className="mt-2 text-[13px] leading-snug text-[#DCE8D4]">
                     Solo hay un boleto por correo en cada torneo. Este es el tuyo.
                   </p>
                 )}
-                <h2 className="mt-2 truncate text-xl font-bold">{activeTicket.full_name}</h2>
-                <p className="mt-0.5 truncate text-[13px] text-[#C6DDB8]">
-                  {categoryName(activeTicket.category_id)} · {formatShortDate(tournament.date)}
+              </div>
+
+              <div className="ticket-bottom relative rounded-b-[32px] bg-[#1F4A24] px-6 pt-6 pb-5 text-center">
+                <span aria-hidden="true" className="absolute inset-x-5 top-0 border-t-2 border-dashed border-[#4C8050]" />
+                {unpaidTicket ? (
+                  <div className="py-4" aria-live="polite">
+                    <p className={`${display} text-5xl font-extrabold`}>
+                      {formatMoney(Number(unpaidTicket.payment_amount ?? 0))}
+                      <span className="ml-1.5 text-base font-bold text-[#C6DDB8]">MXN</span>
+                    </p>
+                    <p className={`mt-4 text-[15px] leading-relaxed text-[#DCE8D4] ${checkingPayment ? "waiting" : ""}`}>
+                      {checkingPayment
+                        ? "Confirmando tu pago…"
+                        : unpaidTicket.hold_expires_at
+                          ? `Tu lugar está apartado hasta las ${new Date(unpaidTicket.hold_expires_at).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })} Tu QR aparece aquí al pagar.`
+                          : "Tu QR aparece aquí al pagar."}
+                    </p>
+                    {payMessage && !checkingPayment && (
+                      <p role="alert" className="mt-3 rounded-[20px] bg-[#FEF3C7] px-4 py-3 text-sm leading-snug font-semibold text-[#92400E]">
+                        {payMessage}
+                      </p>
+                    )}
+                    {!checkingPayment && (
+                      <button
+                        type="button"
+                        onClick={() => void confirmPayment(unpaidTicket, 1, () => false)}
+                        className="mt-3 min-h-11 cursor-pointer text-[15px] font-bold text-[#A8D97C] underline underline-offset-4"
+                      >
+                        Ya pagué, revisar
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="relative mx-auto aspect-square w-[min(66vw,31dvh,270px)] min-w-[170px] rounded-[28px] bg-white p-3">
+                      {ticketQrUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={ticketQrUrl} alt="Código QR de tu boleto" className={`h-full w-full ${ticketActive ? "" : "opacity-25"}`} />
+                      ) : (
+                        <div className="h-full w-full rounded-[20px] bg-[#EAF2E4]" />
+                      )}
+                      {!ticketIsExisting && ticketActive && ticketQrUrl && (
+                        <span className="absolute inset-3">
+                          <BoardCover />
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-3 font-mono text-lg font-bold tracking-widest">{formatTicketCode(activeTicket.ticket_code)}</p>
+                    {paysAtDoor > 0 && (
+                      <p className="mx-auto mt-2 w-fit rounded-full bg-[#FEF3C7] px-4 py-1.5 text-sm font-bold text-[#92400E]">
+                        Pagas {formatMoney(paysAtDoor)} en la entrada
+                      </p>
+                    )}
+                  </>
+                )}
+                <p className="mt-3 text-[13px] leading-snug text-[#C6DDB8]">
+                  {unpaidTicket ? "Para volver a este boleto entra con" : "Muéstralo en la entrada. Para verlo de nuevo entra con"}{" "}
+                  <span className="font-semibold break-all text-white">{activeTicket.email}</span>.{" "}
+                  <button
+                    type="button"
+                    onClick={() => void handleChangeEmail()}
+                    className="cursor-pointer font-bold text-[#A8D97C] underline underline-offset-4"
+                  >
+                    Usar otro correo
+                  </button>
                 </p>
               </div>
-              <div className="relative mx-5 shrink-0 border-t border-dashed border-white/20">
-                <span className="absolute -top-3 -left-8 h-6 w-6 rounded-full bg-[#F3F8EF]" />
-                <span className="absolute -top-3 -right-8 h-6 w-6 rounded-full bg-[#F3F8EF]" />
-              </div>
-              {unpaidTicket ? (
-                <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-5 text-center" aria-live="polite">
-                  <p className="text-4xl font-extrabold tracking-tight">
-                    {formatMoney(Number(unpaidTicket.payment_amount ?? 0))}
-                    <span className="ml-1 text-sm font-medium text-[#C6DDB8]">MXN</span>
-                  </p>
-                  <p className="mt-3 text-[15px] leading-relaxed text-[#DCE8D4]">
-                    {checkingPayment
-                      ? "Confirmando tu pago…"
-                      : unpaidTicket.hold_expires_at
-                        ? `Tu lugar está apartado hasta las ${new Date(unpaidTicket.hold_expires_at).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })} Tu QR aparece aquí al pagar.`
-                        : "Tu QR aparece aquí al pagar."}
-                  </p>
-                  {payMessage && !checkingPayment && (
-                    <p role="alert" className="mt-3 text-[14px] leading-snug font-semibold text-[#E7C77A]">{payMessage}</p>
-                  )}
-                  {!checkingPayment && (
-                    <button
-                      type="button"
-                      onClick={() => void confirmPayment(unpaidTicket, 1, () => false)}
-                      className="mt-4 min-h-10 text-[14px] font-semibold text-[#A8C98A] underline underline-offset-2"
-                    >
-                      Ya pagué, revisar
-                    </button>
-                  )}
-                </div>
-              ) : (
-              <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-5 py-3">
-                {/* QR shrinks with the available height so the ticket always fits */}
-                <div className="aspect-square h-full max-h-[260px] min-h-[140px] max-w-full rounded-2xl bg-white p-2.5">
-                  {ticketQrUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={ticketQrUrl} alt="Código QR de tu boleto" className="h-full w-full" />
-                  ) : (
-                    <div className="h-full w-full rounded-xl bg-[#EAF2E4]" />
-                  )}
-                </div>
-                <p className="mt-2.5 shrink-0 font-mono text-base font-bold tracking-widest">
-                  {formatTicketCode(activeTicket.ticket_code)}
+            </section>
+          )}
+        </main>
+
+        {/* --------------------------- acción principal --------------------------- */}
+        <BottomBar>
+          {step === "email" && (
+            <PrimaryButton form="email-form" disabled={otpLoading || !authReady} busy={otpLoading}>
+              {otpLoading ? "Enviando…" : "Enviarme el código"}
+            </PrimaryButton>
+          )}
+          {step === "code" && (
+            <PrimaryButton form="code-form" disabled={otpLoading} busy={otpLoading}>
+              {otpLoading ? "Verificando…" : "Confirmar código"}
+            </PrimaryButton>
+          )}
+          {step === "details" && selectedCategory && (
+            <PrimaryButton form="details-form" disabled={registerLoading || spotsLeft(selectedCategory) <= 0} busy={registerLoading}>
+              <Ticket className="h-5 w-5" />
+              {registerLoading
+                ? "Generando boleto…"
+                : selectedCategory.price_mxn > 0
+                  ? `${tournament.online_payment ? "Pagar" : "Comprar"} · ${formatMoney(selectedCategory.price_mxn)} MXN`
+                  : "Obtener boleto gratis"}
+            </PrimaryButton>
+          )}
+          {step === "ticket" && unpaidTicket && (
+            <PrimaryButton onClick={() => void goToPayment(unpaidTicket)} disabled={payLoading || checkingPayment} busy={payLoading}>
+              <CreditCard className="h-5 w-5" />
+              {payLoading ? "Abriendo Mercado Pago…" : "Pagar con Mercado Pago"}
+            </PrimaryButton>
+          )}
+          {step === "ticket" && activeTicket && !unpaidTicket && ticketActive && (
+            <>
+              {saveError && (
+                <p role="alert" className="mb-2 text-center text-[13px] font-semibold text-[#B91C1C]">
+                  {saveError}
                 </p>
-              </div>
               )}
-              <p className="shrink-0 px-5 pb-4 text-center text-[12px] leading-snug text-[#C6DDB8]">
-                {unpaidTicket ? "Para volver a este boleto entra con" : "Muéstralo en la entrada. Para verlo de nuevo entra con"}{" "}
-                <span className="text-white">{activeTicket.email}</span>.{" "}
-                <button
-                  type="button"
-                  onClick={() => void handleChangeEmail()}
-                  className="font-semibold text-[#A8C98A] underline underline-offset-2"
-                >
-                  Usar otro correo
-                </button>
-              </p>
-            </div>
-          </section>
-        )}
+              <PrimaryButton onClick={() => void saveTicketImage()} disabled={savingTicket} busy={savingTicket}>
+                <Download className="h-5 w-5" />
+                {savingTicket ? "Preparando imagen…" : "Guardar mi boleto"}
+              </PrimaryButton>
+            </>
+          )}
+        </BottomBar>
+      </div>
 
-      </main>
-
-      {/* --------------------------- bottom action --------------------------- */}
-      <BottomBar>
-        {step === "email" && (
-          <PrimaryButton form="email-form" disabled={otpLoading || !authReady}>
-            {otpLoading ? "Enviando…" : "Enviarme el código"}
-          </PrimaryButton>
-        )}
-        {step === "code" && (
-          <PrimaryButton form="code-form" disabled={otpLoading}>
-            {otpLoading ? "Verificando…" : "Confirmar código"}
-          </PrimaryButton>
-        )}
-        {step === "details" && selectedCategory && (
-          <PrimaryButton form="details-form" disabled={registerLoading || spotsLeft(selectedCategory) <= 0}>
-            <Ticket className="h-5 w-5 text-[#81B64C]" />
-            {registerLoading
-              ? "Generando boleto…"
-              : `${tournament.online_payment && selectedCategory.price_mxn > 0 ? "Pagar" : "Comprar"} · ${formatMoney(selectedCategory.price_mxn)} MXN`}
-          </PrimaryButton>
-        )}
-        {step === "ticket" && unpaidTicket && (
-          <button
-            type="button"
-            onClick={() => void goToPayment(unpaidTicket)}
-            disabled={payLoading || checkingPayment}
-            aria-busy={payLoading}
-            className="inline-flex min-h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#81B64C] px-5 text-base font-bold text-[#14210C] active:bg-[#6A9A3D] disabled:opacity-60"
-          >
-            <CreditCard className="h-5 w-5" />
-            {payLoading ? "Abriendo Mercado Pago…" : "Pagar con Mercado Pago"}
-          </button>
-        )}
-        {step === "ticket" && activeTicket && !unpaidTicket && (
-          <>
-            {saveError && (
-              <p role="alert" className="mb-2 text-center text-[13px] font-medium text-[#B91C1C]">
-                {saveError}
-              </p>
-            )}
-            <button
-              type="button"
-              onClick={() => void saveTicketImage()}
-              disabled={savingTicket}
-              aria-busy={savingTicket}
-              className="inline-flex min-h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#81B64C] px-5 text-base font-bold text-[#14210C] active:bg-[#6A9A3D] disabled:opacity-60"
-            >
-              <Download className="h-5 w-5" />
-              {savingTicket ? "Preparando imagen…" : "Guardar boleto en mi celular"}
-            </button>
-          </>
-        )}
-      </BottomBar>
-
-      {/* ------------------------ details & rules sheet ----------------------- */}
+      {/* ------------------------ detalles y reglas ----------------------- */}
       {detailsOpen && (
         <div
-          className="fixed inset-0 z-30 flex items-end bg-black/50"
+          className="fade-in fixed inset-0 z-30 flex items-end bg-[#14210C]/60 lg:items-center"
           onClick={() => setDetailsOpen(false)}
           role="presentation"
         >
@@ -1180,185 +1246,34 @@ export function TournamentPublicView({ slug }: { slug: string }) {
             aria-modal="true"
             aria-labelledby="info-title"
             onClick={(e) => e.stopPropagation()}
-            className="mx-auto max-h-[80dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white px-5 pt-5 pb-[max(env(safe-area-inset-bottom),20px)]"
+            className="sheet-up mx-auto max-h-[82dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[36px] bg-white px-6 pt-6 pb-[max(env(safe-area-inset-bottom),24px)] lg:rounded-b-[36px]"
           >
             <div className="flex items-center justify-between gap-3">
-              <h2 id="info-title" className="text-lg font-bold">
+              <h2 id="info-title" className={`${display} text-2xl font-extrabold`}>
                 Detalles y reglas
               </h2>
               <button
                 type="button"
+                autoFocus
                 onClick={() => setDetailsOpen(false)}
                 aria-label="Cerrar"
-                className="grid h-10 w-10 place-items-center rounded-full bg-[#F3F8EF]"
+                className="grid h-11 w-11 cursor-pointer place-items-center rounded-full bg-[#E6F2DE] text-[#1F4A24] transition active:scale-90"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <dl className="mt-3 space-y-2 text-sm">
-              <div className="flex gap-2">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#6A9A3D]" />
-                <dd>{tournament.venue || tournament.modality}</dd>
-              </div>
-              <div className="flex gap-2">
-                <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-[#6A9A3D]" />
-                <dd>{formatShortDate(tournament.date)}</dd>
-              </div>
-            </dl>
             {tournament.description && (
-              <p className="mt-4 text-sm leading-relaxed text-[#3A7240]">{tournament.description}</p>
+              <p className="mt-4 text-[15px] leading-relaxed whitespace-pre-line text-[#2F3D32]">{tournament.description}</p>
             )}
-            {tournament.rules && (
+            {tournament.rules && tournament.rules !== tournament.description && (
               <>
-                <h3 className="mt-4 text-sm font-bold">Reglas</h3>
-                <p className="mt-1 text-sm leading-relaxed text-[#3A7240]">{tournament.rules}</p>
+                <h3 className={`${display} mt-5 text-lg font-bold`}>Reglas</h3>
+                <p className="mt-1 text-[15px] leading-relaxed whitespace-pre-line text-[#2F3D32]">{tournament.rules}</p>
               </>
             )}
           </div>
         </div>
       )}
     </div>
-  );
-}
-
-/* ------------------------------------------------------------------------- */
-/* Pieces                                                                     */
-/* ------------------------------------------------------------------------- */
-
-const inputClass =
-  "h-13 w-full rounded-2xl border border-[#DCE8D4] bg-white px-4 text-base text-[#1C2B1F] outline-none transition placeholder:text-[#B3D19F] focus:border-[#81B64C] focus:ring-4 focus:ring-[#81B64C]/15";
-
-function BrandMark() {
-  return (
-    <div className="flex items-center gap-2">
-      <div className="grid h-8 w-8 place-items-center rounded-xl bg-[#81B64C] text-[#14210C]" aria-hidden="true">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M5 20h14v-1.5H5V20zm2.2-3h9.6l.7-1.4-2.1-1.2.8-2.4H16l-1.2-4.2L16.2 6.2 14.6 4l-1.1 1.6L12 4.2 10.5 5.6 9.4 4 7.8 6.2 9.2 7.8 8 12H7.8l.8 2.4-2.1 1.2.7 1.4z" />
-        </svg>
-      </div>
-      <p className="text-sm font-bold tracking-tight text-white">AjedrezCtrl</p>
-    </div>
-  );
-}
-
-function PrivacyNote() {
-  return (
-    <p className="pt-2 text-[12px] leading-snug text-[#5C6B5F]">
-      Consulta cómo usamos tus datos en el{" "}
-      <Link
-        href="/privacidad/"
-        target="_blank"
-        className="font-semibold text-[#4F7F2A] underline underline-offset-2"
-      >
-        aviso de privacidad
-      </Link>
-      .
-    </p>
-  );
-}
-
-function SelectedSummary({ cat, onChange }: { cat: TournamentCategory | null; onChange: () => void }) {
-  if (!cat) return null;
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#DCE8D4] bg-white px-4 py-3">
-      <div className="min-w-0">
-        <p className="text-[12px] font-semibold tracking-wide text-[#6A9A3D] uppercase">Tu categoría</p>
-        <p className="truncate text-base font-bold">
-          {cat.name} · {formatMoney(cat.price_mxn)}
-        </p>
-      </div>
-      <button type="button" onClick={onChange} className="min-h-10 shrink-0 text-sm font-semibold text-[#4F7F2A]">
-        Cambiar
-      </button>
-    </div>
-  );
-}
-
-function Field({
-  id,
-  label,
-  aside,
-  asideTone = "ok",
-  link,
-  children,
-}: {
-  id: string;
-  label: string;
-  aside?: string;
-  asideTone?: "ok" | "error";
-  link?: { href: string; label: string };
-  children: ReactNode;
-}) {
-  return (
-    <div>
-      <div className="mb-1 flex items-baseline justify-between gap-2">
-        <label htmlFor={id} className="text-sm font-semibold text-[#2D6332]">
-          {label}
-        </label>
-        {aside ? (
-          <span
-            role={asideTone === "error" ? "alert" : undefined}
-            className={`truncate text-[12px] font-medium ${
-              asideTone === "error" ? "text-[#B91C1C]" : "text-[#4F7F2A]"
-            }`}
-          >
-            {aside}
-          </span>
-        ) : link ? (
-          <a
-            href={link.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="truncate text-[12px] font-medium text-[#4F7F2A] underline underline-offset-2"
-          >
-            {link.label}
-          </a>
-        ) : null}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function ErrorText({ message }: { message: string }) {
-  if (!message) return null;
-  return (
-    <p
-      role="alert"
-      className="mt-3 rounded-xl border border-[#DC2626]/25 bg-[#FEE2E2] px-3.5 py-2.5 text-sm font-medium text-[#B91C1C]"
-    >
-      {message}
-    </p>
-  );
-}
-
-function BottomBar({ children }: { children: ReactNode }) {
-  const hasContent = Array.isArray(children) ? children.some(Boolean) : Boolean(children);
-  if (!hasContent) return null;
-  return (
-    <div className="shrink-0 border-t border-[#DCE8D4] bg-[#F3F8EF]">
-      <div className="mx-auto max-w-md px-4 pt-3 pb-[max(env(safe-area-inset-bottom),12px)]">{children}</div>
-    </div>
-  );
-}
-
-function PrimaryButton({
-  form,
-  disabled,
-  children,
-}: {
-  form: string;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="submit"
-      form={form}
-      disabled={disabled}
-      className="inline-flex min-h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#1C2B1F] px-5 text-base font-bold text-white transition active:bg-[#275A2C] disabled:cursor-not-allowed disabled:opacity-45"
-    >
-      {children}
-    </button>
   );
 }
