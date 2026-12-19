@@ -52,7 +52,7 @@ test('with the fee off the organizer gets the whole charge', () => {
   assert.deepEqual(marketplaceFee(450, { enabled: true, feePercent: 0 }), {});
 });
 
-test('payment totals keep online, door and held tickets apart', () => {
+test('payment totals keep online, door, refunded and held tickets apart', () => {
   const t = (payment_status: string, payment_amount: number, extra = {}) =>
     ({ payment_status, payment_amount, payment_reference: null, attendance_status: 'Pendiente', hold_expires_at: null, ...extra }) as never;
   assert.deepEqual(
@@ -61,12 +61,14 @@ test('payment totals keep online, door and held tickets apart', () => {
       [
         t('Pagado', 450.1, { payment_reference: 'MP-1' }),
         t('Pagado', 300),
+        t('Reembolsado', 99, { payment_reference: 'MP-2' }),
+        t('Reembolsado', 250),
         t('Pendiente', 200),
         t('Pendiente', 100, { hold_expires_at: '2027-01-01T00:00:00Z' }),
         t('Pendiente', 100, { attendance_status: 'Retirado' }),
       ]
     ),
-    { online: 900.3, door: 300, doorPending: 200 }
+    { refunded: 349, online: 900.3, door: 300, doorPending: 200 }
   );
 });
 

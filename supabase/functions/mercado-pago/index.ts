@@ -5,6 +5,7 @@
  *   pay    → página de pago de un boleto del comprador
  *   check  → confirma el pago al volver de Mercado Pago
  *   review → el organizador revisa un cobro de su torneo
+ *   refund → el organizador devuelve el dinero de un cobro
  *   sweep  → tarea programada: revisa los cobros que se quedaron sin aviso
  */
 import { adminClient } from "../_shared/db.ts";
@@ -14,6 +15,7 @@ import {
   createCheckout,
   finishConnection,
   readConfig,
+  refundAsOrganizer,
   reviewAsOrganizer,
   startConnection,
   sweepPayments,
@@ -53,6 +55,8 @@ Deno.serve(async (req) => {
         return json(await checkRegistration(db, cfg, auth.user.id, body.registration_id));
       case "review":
         return json(await reviewAsOrganizer(db, cfg, auth.user.id, body.payment_id));
+      case "refund":
+        return json(await refundAsOrganizer(db, cfg, auth.user.id, body));
       default:
         return json({ error: "Acción no válida." }, 400);
     }

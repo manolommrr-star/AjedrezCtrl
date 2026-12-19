@@ -45,7 +45,7 @@ export function readConfig(env: (name: string) => string | undefined): Config {
 /** Error con un mensaje que sí se le puede mostrar a la persona. */
 export class UserError extends Error {}
 
-export class MpError extends Error {
+class MpError extends Error {
   constructor(readonly status: number, path: string, detail: string) {
     super(`Mercado Pago ${status} en ${path}: ${detail}`);
   }
@@ -360,6 +360,19 @@ interface MpPayment {
   external_reference: string | null;
 }
 
+/**
+ * Devuelve el pago completo. Repetirlo no devuelve dos veces: Mercado Pago no
+ * regresa más de lo cobrado. La clave cambia cada 10 minutos para que un intento
+ * rechazado (por ejemplo, sin saldo) no repita su respuesta vieja.
+ */
+const refundPayment = (token: string, mpPaymentId: number) =>
+  mp(`/v1/payments/${mpPaymentId}/refunds`, {
+    token,
+    method: "POST",
+    body: {},
+    idempotencyKey: `devolver-${mpPaymentId}-${Math.floor(Date.now() / 600_000)}`,
+  });
+
 /** Aplica un pago al boleto y devuelve el dinero si ya no hay boleto que pagar. */
 async function settle(db: SupabaseClient, token: string, paymentId: string, pay: MpPayment): Promise<string> {
   if (pay.external_reference !== paymentId) return "mismatch";
@@ -378,12 +391,7 @@ async function settle(db: SupabaseClient, token: string, paymentId: string, pay:
   const result = await apply(pay.status);
   if (result === "mismatch") console.error(`El pago ${pay.id} no coincide con el cobro ${paymentId}`);
   if (result === "refund") {
-    await mp(`/v1/payments/${pay.id}/refunds`, {
-      token,
-      method: "POST",
-      body: {},
-      idempotencyKey: `devolver-${pay.id}`,
-    });
+    await refundPayment(token, pay.id);
     await apply("refunded");
   }
   return result;
@@ -434,6 +442,65 @@ export async function reviewAsOrganizer(
     throw new UserError("Mercado Pago no respondió o rechazó la devolución. Revisa tu saldo e inténtalo otra vez.");
   }
   check(await db.from("payments").update({ checked_at: new Date().toISOString() }).eq("id", paymentId));
+  return { ok: true };
+}
+
+/**
+ * El organizador devuelve el dinero de un cobro de su torneo. El boleto se marca
+ * como reembolsado solo si Mercado Pago aceptó: si falla, todo queda igual.
+ * Se puede pedir por cobro (Pagos) o por boleto (ficha del jugador).
+ */
+export async function refundAsOrganizer(
+  db: SupabaseClient,
+  cfg: Config,
+  userId: string,
+  input: { payment_id?: unknown; registration_id?: unknown }
+): Promise<{ ok: true }> {
+  const charges = db
+    .from("payments")
+    .select("id, owner_id, mp_payment_id, status")
+    .eq("owner_id", userId)
+    .in("status", ["approved", "refund_due", "refunded"])
+    .not("mp_payment_id", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (typeof input.payment_id === "string" && UUID.test(input.payment_id)) charges.eq("id", input.payment_id);
+  else if (Number.isSafeInteger(input.registration_id)) charges.eq("registration_id", input.registration_id);
+  else throw new UserError("Pago no válido.");
+
+  const charge = check(await charges.maybeSingle()) as {
+    id: string;
+    owner_id: string;
+    mp_payment_id: number;
+    status: string;
+  } | null;
+  if (!charge) throw new UserError("Este cobro no tiene dinero que devolver.");
+  if (charge.status === "refunded") return { ok: true };
+
+  try {
+    const result = await asSeller(db, cfg, charge.owner_id, async (token) => {
+      const read = () => mp<MpPayment>(`/v1/payments/${charge.mp_payment_id}`, { token });
+      const pay = await read();
+      if (pay.status === "approved") {
+        await refundPayment(token, pay.id);
+        return settle(db, token, charge.id, { ...pay, status: "refunded" });
+      }
+      return settle(db, token, charge.id, pay); // ya se había devuelto en Mercado Pago
+    });
+    // "none": el aviso de Mercado Pago llegó primero y ya lo dejó devuelto.
+    const done =
+      result === "refunded" ||
+      check(await db.from("payments").select("status").eq("id", charge.id).maybeSingle())?.status === "refunded";
+    if (!done) throw new UserError("Mercado Pago tiene este pago en revisión. Devuélvelo desde su página.");
+  } catch (e) {
+    if (e instanceof UserError) throw e;
+    console.error(e);
+    throw new UserError(
+      e instanceof MpError && e.status < 500 && e.status !== 401
+        ? "Mercado Pago rechazó la devolución. Revisa que tu cuenta tenga saldo suficiente. No se cambió nada."
+        : "Mercado Pago no respondió. Revisa el cobro en unos minutos antes de intentarlo otra vez."
+    );
+  }
   return { ok: true };
 }
 

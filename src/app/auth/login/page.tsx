@@ -4,6 +4,7 @@ import { LogIn } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type SubmitEvent } from "react";
+import { authErrorMessage } from "@/core/lib/errors";
 import { formValue } from "@/core/lib/form";
 import { signIn } from "@/core/supabase/session";
 import {
@@ -12,7 +13,6 @@ import {
   AuthLayout,
   EMAIL_RE,
   PasswordField,
-  authErrorMessage,
 } from "@/features/auth/AuthLayout";
 import { Btn } from "@/features/dashboard/components/ui";
 

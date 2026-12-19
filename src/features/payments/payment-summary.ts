@@ -21,7 +21,7 @@ export const PAYMENT_STATES: Record<PaymentState, { label: string; help: string;
   refund_due: {
     label: "Devolución pendiente",
     tone: "alert",
-    help: "Pagó cuando ya se le había acabado el tiempo. Hay que devolverle el dinero.",
+    help: "Pagó cuando ya se le había acabado el tiempo. Se le devuelve solo; si falta saldo, se reintenta cada 6 horas.",
   },
   refunded: { label: "Devuelto", tone: "muted", help: "El dinero regresó al jugador." },
   abandoned: { label: "Sin completar", tone: "muted", help: "Se le cayó la bandera: no pagó a tiempo. No se le cobró nada." },
@@ -34,11 +34,17 @@ export function formatPesos(n: number): string {
 
 type Ticket = Pick<Registration, "payment_status" | "payment_amount" | "payment_reference" | "attendance_status" | "hold_expires_at">;
 
-/** Lo cobrado en línea y en la entrada, y lo que falta por cobrar en la entrada. */
+/** Lo cobrado en línea y en la entrada, lo devuelto y lo que falta por cobrar en la entrada. */
 export function summarizePayments(payments: Pick<OnlinePayment, "state" | "amount">[], tickets: Ticket[]) {
   const sum = (amounts: (number | null | undefined)[]) =>
     Math.round(amounts.reduce<number>((total, a) => total + Number(a ?? 0) * 100, 0)) / 100;
   return {
+    refunded: sum([
+      ...payments.filter((p) => p.state === "refunded").map((p) => p.amount),
+      ...tickets
+        .filter((t) => t.payment_status === "Reembolsado" && !t.payment_reference?.startsWith("MP-"))
+        .map((t) => t.payment_amount),
+    ]),
     online: sum(payments.filter((p) => p.state === "approved").map((p) => p.amount)),
     door: sum(
       tickets

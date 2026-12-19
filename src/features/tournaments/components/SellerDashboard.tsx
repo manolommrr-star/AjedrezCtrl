@@ -1,14 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  CreateTournamentCard,
-  type TournamentFormPayload,
-} from "@/features/tournaments/components/CreateTournamentCard";
+import { useEffect, useState, type ReactNode } from "react";
+import { CreateTournamentCard } from "@/features/tournaments/components/CreateTournamentCard";
 import { AuthLayout } from "@/features/auth/AuthLayout";
 import { DashboardShell } from "@/features/dashboard/components/DashboardShell";
-import { Skeleton, btnClass } from "@/features/dashboard/components/ui";
+import { Btn, Skeleton, btnClass } from "@/features/dashboard/components/ui";
+import { RetryNotice } from "@/features/dashboard/components/RetryNotice";
 import { BrandMark } from "@/shared/components/ui/brand";
 import { DraftHome, EmptyTournament, PublishedHome, TournamentHero } from "@/features/dashboard/components/TournamentHome";
 import { PlayersScreen } from "@/features/dashboard/components/PlayersScreen";
@@ -17,7 +15,7 @@ import { PastTournaments } from "@/features/dashboard/components/PastTournaments
 import { SettingsScreen } from "@/features/dashboard/components/SettingsScreen";
 import { ToastContainer } from "@/shared/components/ui/ToastContainer";
 import { SystemProvider, useSystem } from "@/core/context/SystemContext";
-import type { DashboardSection } from "@/core/types/supabase";
+import type { CategoryInput, DashboardSection, TournamentInput } from "@/core/types/supabase";
 
 const TITLES: Record<DashboardSection, string> = {
   torneos: "Mi torneo",
@@ -52,12 +50,24 @@ function LoadingScreen() {
   );
 }
 
+/** No se sabe si la cuenta o el torneo existen: se reintenta en vez de ofrecer crear uno. */
+function LoadErrorScreen({ message, onRetry, onSignOut }: { message: string; onRetry: () => void; onSignOut: () => void }) {
+  return (
+    <AuthLayout title="El reloj se detuvo" subtitle={message}>
+      <Btn variant="primary" size="lg" full onClick={onRetry}>
+        Reintentar
+      </Btn>
+      <Btn variant="ghost" full className="mt-3" onClick={onSignOut}>
+        Cerrar sesión
+      </Btn>
+    </AuthLayout>
+  );
+}
+
 function SellerDashboardContent() {
   const {
     user,
-    activeUser,
     authLoading,
-    isAuthenticated,
     signOut,
     activeTournament,
     flowState,
@@ -66,110 +76,62 @@ function SellerDashboardContent() {
     activeNav,
     setActiveNav,
     dataLoading,
+    loadError,
+    retryLoad,
     registrations,
-    registrationsLoading,
+    registrationsError,
     refreshActiveTournament,
-    createActiveTournament,
-    saveTournamentEdits,
-    publishActiveTournament,
-    unpublishActiveTournament,
-    deleteActiveTournament,
-    finishActiveTournament,
+    refreshRegistrations,
+    saveActiveTournament,
+    publishTournament,
+    setSalePaused,
+    finishTournament,
+    archiveTournament,
+    restoreTournament,
     updateRegistrationItem,
     toasts,
     notify,
   } = useSystem();
 
-  const [formSubmitting, setFormSubmitting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
-  const createInputRef = useRef<HTMLInputElement>(null);
 
   // Each section starts at the top.
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [activeNav, isEditingTournament, creating]);
 
-  const handleCreateOrSaveTournament = async (payload: TournamentFormPayload) => {
-    setFormSubmitting(true);
+  const handleSave = async (data: TournamentInput, categories: CategoryInput[]) => {
+    setSaving(true);
     try {
-      if (isEditingTournament && activeTournament) {
-        await saveTournamentEdits(
-          activeTournament.id,
-          {
-            name: payload.name,
-            description: payload.rules || null,
-            date: payload.datetime,
-            modality: payload.modality,
-            venue: payload.venue,
-            system: payload.system,
-            rounds: payload.rounds,
-            time_control: payload.timeControl,
-            prize_mxn: payload.prize,
-            organizer: payload.organizer || null,
-            start_date: payload.startDate || null,
-            end_date: payload.endDate || null,
-            prize_money: payload.prize,
-            rules: payload.rules || null,
-            registration_close_at: payload.registrationDeadline || null,
-          },
-          payload.categories.map((c) => ({
-            id: c.dbId,
-            name: c.name,
-            description: c.description || undefined,
-            age_filter: c.ageFilter,
-            min_age: c.minAge,
-            max_age: c.maxAge,
-            price_mxn: c.priceMxn,
-            spots_total: c.spotsTotal,
-          }))
-        );
-      } else {
-        await createActiveTournament({
-          name: payload.name,
-          description: payload.rules || undefined,
-          date: payload.datetime,
-          modality: payload.modality,
-          venue: payload.venue,
-          system: payload.system,
-          rounds: payload.rounds,
-          time_control: payload.timeControl,
-          prize_mxn: payload.prize,
-          organizer: payload.organizer || undefined,
-          start_date: payload.startDate || undefined,
-          end_date: payload.endDate || undefined,
-          prize_money: payload.prize,
-          rules: payload.rules || undefined,
-          registration_close_at: payload.registrationDeadline || undefined,
-          require_approval: false,
-          initialStatus: "Borrador",
-          categories: payload.categories.map((c) => ({
-            name: c.name,
-            description: c.description || undefined,
-            age_filter: c.ageFilter,
-            min_age: c.minAge,
-            max_age: c.maxAge,
-            price_mxn: c.priceMxn,
-            spots_total: c.spotsTotal,
-          })),
-        });
-      }
+      if (await saveActiveTournament(data, categories)) setCreating(false);
     } finally {
-      setFormSubmitting(false);
+      setSaving(false);
     }
-  };
-
-  if (authLoading) return <LoadingScreen />;
-  if (!isAuthenticated) return <SignedOutScreen />;
-
-  const navigate = (section: DashboardSection) => {
-    setIsEditingTournament(false);
-    setCreating(false);
-    setActiveNav(section);
   };
 
   const handleSignOut = async () => {
     const { error } = await signOut();
     if (error) notify(error, "error");
+  };
+
+  if (authLoading) return <LoadingScreen />;
+  if (loadError) {
+    return (
+      <>
+        <LoadErrorScreen message={loadError} onRetry={retryLoad} onSignOut={() => void handleSignOut()} />
+        <ToastContainer toasts={toasts} />
+      </>
+    );
+  }
+  if (!user) return <SignedOutScreen />;
+
+  const account = { name: user.full_name || user.email.split("@")[0], email: user.email };
+
+  const navigate = (section: DashboardSection) => {
+    setIsEditingTournament(false);
+    setCreating(false);
+    setActiveNav(section);
   };
 
   const goCreate = () => {
@@ -194,12 +156,11 @@ function SellerDashboardContent() {
       content = (
         <CreateTournamentCard
           key={isEditingTournament && activeTournament ? `edit-${activeTournament.id}` : "create-new"}
-          nameInputRef={createInputRef}
           initialTournament={isEditingTournament ? activeTournament : null}
-          isSubmitting={formSubmitting}
-          defaultOrganizer={activeUser.name}
-          onPublish={handleCreateOrSaveTournament}
-          onCancelEdit={() => {
+          isSubmitting={saving}
+          defaultOrganizer={account.name}
+          onSave={handleSave}
+          onCancel={() => {
             setIsEditingTournament(false);
             setCreating(false);
           }}
@@ -207,15 +168,7 @@ function SellerDashboardContent() {
       );
     } else if (flowState === "draft" && activeTournament) {
       content = (
-        <DraftHome
-          tournament={activeTournament}
-          onEdit={() => setIsEditingTournament(true)}
-          onDelete={async (id) => {
-            const ok = await deleteActiveTournament(id);
-            if (ok) setCreating(false);
-            return ok;
-          }}
-        />
+        <DraftHome tournament={activeTournament} onEdit={() => setIsEditingTournament(true)} onArchive={archiveTournament} />
       );
     } else if (flowState === "published" && activeTournament) {
       content = (
@@ -223,7 +176,8 @@ function SellerDashboardContent() {
           tournament={activeTournament}
           registrations={registrations}
           onEdit={() => setIsEditingTournament(true)}
-          onFinish={finishActiveTournament}
+          onFinish={finishTournament}
+          onArchive={archiveTournament}
           onOpenPlayers={() => navigate("administracion")}
           onOpenScanner={() => navigate("asistencia")}
         />
@@ -232,7 +186,7 @@ function SellerDashboardContent() {
       content = (
         <>
           <EmptyTournament onCreate={goCreate} />
-          {user && <PastTournaments userId={user.id} />}
+          <PastTournaments userId={user.id} onRestore={restoreTournament} />
         </>
       );
     }
@@ -241,8 +195,9 @@ function SellerDashboardContent() {
       <PlayersScreen
         tournament={activeTournament}
         registrations={registrations}
-        loading={registrationsLoading || dataLoading}
+        loading={dataLoading}
         onUpdate={updateRegistrationItem}
+        onRefresh={refreshRegistrations}
         onCreateTournament={() => navigate("torneos")}
       />
     );
@@ -252,7 +207,7 @@ function SellerDashboardContent() {
         tournament={activeTournament}
         published={Boolean(activeTournament && flowState === "published")}
         registrations={registrations}
-        loading={registrationsLoading || dataLoading}
+        loading={dataLoading}
         onUpdate={updateRegistrationItem}
         onGoToTournament={() => navigate("torneos")}
       />
@@ -260,7 +215,7 @@ function SellerDashboardContent() {
   } else {
     content = (
       <SettingsScreen
-        user={{ name: activeUser.name, email: activeUser.email }}
+        user={account}
         tournament={activeTournament}
         registrations={registrations}
         onTournamentChanged={refreshActiveTournament}
@@ -278,14 +233,21 @@ function SellerDashboardContent() {
         subtitle={subtitle}
         hero={
           showHero ? (
-            <TournamentHero tournament={activeTournament} onPublish={publishActiveTournament} onPause={unpublishActiveTournament} />
+            <TournamentHero tournament={activeTournament} onPublish={publishTournament} onSetPaused={setSalePaused} />
           ) : undefined
         }
-        user={{ name: activeUser.name, email: activeUser.email }}
+        user={account}
         onSignOut={handleSignOut}
         playersCount={registrations.length}
         hideNav={Boolean(showForm)}
       >
+        {registrationsError && activeTournament && !showForm && !dataLoading && (
+          <RetryNotice
+            className="mb-3"
+            message={`${registrationsError}${registrations.length > 0 ? " Lo que ves puede no estar al día." : ""}`}
+            onRetry={refreshRegistrations}
+          />
+        )}
         {content}
       </DashboardShell>
       <ToastContainer toasts={toasts} />

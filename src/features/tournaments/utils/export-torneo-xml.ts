@@ -1,5 +1,5 @@
 import { isActiveRegistration } from "@/features/registrations/lib/table-utils";
-import type { Registration, Tournament, TournamentRound } from "@/core/types/supabase";
+import type { Registration, Tournament } from "@/core/types/supabase";
 
 export interface SwissManagerXmlOptions {
   federation?: string;
@@ -9,41 +9,15 @@ export type SwissManagerValidation =
   | { ok: true }
   | { ok: false; missing: string[] };
 
-export function validateForSwissManager(
-  tournament: Tournament | null,
-  _registrations: Registration[],
-  roundsSavedCount?: number
-): SwissManagerValidation {
+export function validateForSwissManager(tournament: Tournament | null): SwissManagerValidation {
   const missing: string[] = [];
-
   if (!tournament?.organizer?.trim()) missing.push("organizador del torneo");
   if (!tournament?.venue?.trim()) missing.push("sede del torneo");
-  if (!tournament?.start_date && !tournament?.date)
-    missing.push("fecha de inicio");
-  if (
-    tournament?.start_date &&
-    tournament?.end_date &&
-    tournament.end_date < tournament.start_date
-  ) {
-    missing.push("fecha de fin anterior a la fecha de inicio");
-  }
-  if ((tournament?.prize_money ?? tournament?.prize_mxn) == null)
-    missing.push("premio total");
-
-  if (
-    roundsSavedCount !== undefined &&
-    tournament &&
-    roundsSavedCount !== tournament.rounds
-  ) {
-    missing.push(
-      `rondas guardadas (${roundsSavedCount}) no coinciden con las rondas del torneo (${tournament.rounds})`
-    );
-  }
-
+  if (!tournament?.date) missing.push("fecha de inicio");
   return missing.length > 0 ? { ok: false, missing } : { ok: true };
 }
 
-export function escapeXml(value: unknown): string {
+function escapeXml(value: unknown): string {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -106,46 +80,6 @@ export function generateSwissManagerXml(
   const xml = lines.join("\n");
   if (!xml.includes("<Players")) {
     throw new Error("El XML generado no contiene el nodo <Players>");
-  }
-  return xml;
-}
-
-const RESULT_MAP: Record<string, string> = {
-  "1-0": "1-0",
-  "0-1": "0-1",
-  "1/2-1/2": "1/2",
-};
-
-export function generateSwissManagerResultsXml(
-  registrations: Registration[],
-  rounds: TournamentRound[]
-): string {
-  const sorted = sortRegistrations(registrations);
-  const playerIdByRegistration = new Map(sorted.map((r, index) => [r.id, index + 1]));
-
-  const resultLines: string[] = [];
-  for (const round of [...rounds].sort((a, b) => a.number - b.number)) {
-    for (const game of round.games ?? []) {
-      const res = game.result ? RESULT_MAP[game.result] : undefined;
-      const white = game.white_id != null ? playerIdByRegistration.get(game.white_id) : undefined;
-      const black = game.black_id != null ? playerIdByRegistration.get(game.black_id) : undefined;
-      if (!res || white === undefined || black === undefined) continue;
-      resultLines.push(
-        `  <Result Round="${round.number}" PlayerWhiteUniqueId="${white}" PlayerBlackUniqueId="${black}" Res="${res}"/>`
-      );
-    }
-  }
-
-  const lines = [
-    `<?xml version="1.0" encoding="UTF-8"?>`,
-    ...(resultLines.length > 0
-      ? [`<Results>`, ...resultLines, `</Results>`]
-      : [`<Results/>`]),
-  ];
-
-  const xml = lines.join("\n");
-  if (!xml.includes("<Results")) {
-    throw new Error("El XML generado no contiene el nodo <Results>");
   }
   return xml;
 }

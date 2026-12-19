@@ -1,20 +1,14 @@
 import type {
-  AgeFilterGroup,
   Registration,
   RegistrationFilterState,
   RegistrationKpis,
-  RegistrationSortField,
-  SortDirection,
 } from "@/core/types/supabase";
 
 export const DEFAULT_REGISTRATION_FILTERS: RegistrationFilterState = {
   search: '',
   paymentStatus: 'all',
   attendanceStatus: 'all',
-  ageGroup: 'all',
   categoryId: 'all',
-  dateFrom: '',
-  dateTo: '',
 };
 
 /**
@@ -57,46 +51,13 @@ export function ageFitsCategory(
 }
 
 /**
- * Evaluates whether a registration's date_of_birth matches the selected age bucket.
- */
-export function matchesAgeGroup(
-  dateOfBirth: string | null | undefined,
-  ageGroup: AgeFilterGroup,
-  referenceDate: Date = new Date()
-): boolean {
-  if (ageGroup === 'all') return true;
-  const age = calculateAge(dateOfBirth, referenceDate);
-  if (age === null) return false;
-
-  switch (ageGroup) {
-    case 'sub12':
-      return age <= 12;
-    case 'sub18':
-      return age <= 18;
-    case 'adult':
-      return age >= 18 && age < 50;
-    case 'senior':
-      return age >= 50;
-    default:
-      return true;
-  }
-}
-
-/**
- * Filters registrations across search, payment, attendance, age, category, and date range.
+ * Filters registrations by search, payment, attendance and category.
  */
 export function filterRegistrations(
   registrations: Registration[],
-  filters: RegistrationFilterState,
-  referenceDate: Date = new Date()
+  filters: RegistrationFilterState
 ): Registration[] {
   const q = filters.search.trim().toLowerCase();
-  const fromTime = filters.dateFrom
-    ? new Date(`${filters.dateFrom}T00:00:00.000Z`).getTime()
-    : null;
-  const toTime = filters.dateTo
-    ? new Date(`${filters.dateTo}T23:59:59.999Z`).getTime()
-    : null;
 
   return registrations.filter((r) => {
     if (q) {
@@ -135,80 +96,24 @@ export function filterRegistrations(
       return false;
     }
 
-    if (!matchesAgeGroup(r.date_of_birth, filters.ageGroup, referenceDate)) {
-      return false;
-    }
-
-    if (fromTime !== null || toTime !== null) {
-      const regTime = new Date(r.registered_at).getTime();
-      if (Number.isNaN(regTime)) return false;
-      if (fromTime !== null && regTime < fromTime) return false;
-      if (toTime !== null && regTime > toTime) return false;
-    }
-
     return true;
   });
 }
 
-/**
- * Sorts registrations immutably by the given field and direction.
- */
+/** Ordena por nombre o por fecha de compra, sin tocar la lista original. */
 export function sortRegistrations(
   registrations: Registration[],
-  field: RegistrationSortField,
-  direction: SortDirection
+  field: 'full_name' | 'registered_at',
+  direction: 'asc' | 'desc'
 ): Registration[] {
-  const multiplier = direction === 'asc' ? 1 : -1;
-  return [...registrations].sort((a, b) => {
-    let cmp = 0;
-    switch (field) {
-      case 'full_name':
-        cmp = a.full_name.localeCompare(b.full_name, 'es');
-        break;
-      case 'payment_status':
-        cmp = a.payment_status.localeCompare(b.payment_status, 'es');
-        break;
-      case 'attendance_status':
-        cmp = a.attendance_status.localeCompare(b.attendance_status, 'es');
-        break;
-      case 'date_of_birth':
-        cmp = (a.date_of_birth ?? '').localeCompare(b.date_of_birth ?? '');
-        break;
-      case 'registered_at':
-      default:
-        cmp =
-          new Date(a.registered_at).getTime() -
-          new Date(b.registered_at).getTime();
-        break;
-    }
-    return cmp * multiplier;
-  });
-}
-
-/**
- * Slices items for the current page (1-indexed).
- */
-export function paginateItems<T>(
-  items: T[],
-  page: number,
-  pageSize: number
-): {
-  items: T[];
-  currentPage: number;
-  totalPages: number;
-  totalItems: number;
-} {
-  const safePageSize = Math.max(1, pageSize);
-  const totalItems = items.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / safePageSize));
-  const currentPage = Math.min(Math.max(1, page), totalPages);
-  const start = (currentPage - 1) * safePageSize;
-  return {
-    items: items.slice(start, start + safePageSize),
-    currentPage,
-    totalPages,
-    totalItems,
-  };
+  const sign = direction === 'asc' ? 1 : -1;
+  return [...registrations].sort(
+    (a, b) =>
+      sign *
+      (field === 'full_name'
+        ? a.full_name.localeCompare(b.full_name, 'es')
+        : Date.parse(a.registered_at) - Date.parse(b.registered_at))
+  );
 }
 
 /**

@@ -1,88 +1,24 @@
-import { createClient } from "@/core/supabase/client";
 import { absoluteUrl } from "@/core/lib/routes";
+import { createClient } from "@/core/supabase/client";
+import type { Organizer } from "@/core/types/supabase";
 
-export const supabase = createClient();
-
-/**
- * Gets the current session from Supabase Auth.
- * Use this in client components.
- */
-export async function getSession() {
-  const { data: { session } } = await supabase.auth.getSession();
-  return session;
+/** Cuenta de organizador de la sesión actual. `data: null` sin error: no tiene acceso al panel. */
+export async function getOrganizer() {
+  const { data, error } = await createClient().rpc("get_my_profile");
+  return { data: (data as Organizer | null) ?? null, error };
 }
 
-/**
- * Signs up a new user via Supabase Auth.
- * User creation is handled EXCLUSIVELY by Supabase Auth.
- * The database trigger (handle_new_user) only accepts buyer accounts or
- * emails invited in public.organizers.
- */
-export async function signUp(email: string, password: string, metadata?: Record<string, unknown>) {
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: metadata,
-      emailRedirectTo: absoluteUrl('/'),
-    },
-  });
-  return { data, error };
+/** Entra al panel. Solo las cuentas activas en la tabla organizers (los compradores no). */
+export async function signIn(email: string, password: string): Promise<{ error: { message: string; status?: number } | null }> {
+  const supabase = createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) return { error };
+  const organizer = await getOrganizer();
+  if (organizer.data) return { error: null };
+  await supabase.auth.signOut({ scope: "local" });
+  return { error: organizer.error ?? { message: "Esta cuenta no tiene acceso al panel de organizador." } };
 }
 
-/**
- * Signs in a user via Supabase Auth.
- */
-export async function signIn(email: string, password: string) {
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
-  // Solo las cuentas en la tabla organizers entran al panel (los compradores no).
-  if (!error && data.user && !(await isOrganizer())) {
-    await supabase.auth.signOut({ scope: "local" });
-    return {
-      data: { user: null, session: null },
-      error: {
-        message:
-          "Esta cuenta no tiene acceso al panel de organizador.",
-      },
-    };
-  }
-  return { data, error };
-}
-
-/**
- * Signs out the current user.
- */
-export async function signOut() {
-  const { error } = await supabase.auth.signOut();
-  return { error };
-}
-
-/**
- * Resets password for a user.
- */
 export async function resetPassword(email: string) {
-  const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: absoluteUrl('/auth/reset-password/'),
-  });
-  return { data, error };
-}
-
-/** True if the (current) account is an active organizer (public.organizers). */
-export async function isOrganizer(userId?: string): Promise<boolean> {
-  const { data, error } = await supabase.rpc(
-    "is_organizer",
-    (userId ? { p_user_id: userId } : {}) as never
-  );
-  return !error && data === true;
-}
-
-/**
- * Listens for auth state changes.
- * Returns unsubscribe function.
- */
-export function onAuthStateChange(callback: (event: string, session: import("@supabase/supabase-js").Session | null) => void) {
-  return supabase.auth.onAuthStateChange(callback);
+  return createClient().auth.resetPasswordForEmail(email, { redirectTo: absoluteUrl("/auth/reset-password/") });
 }

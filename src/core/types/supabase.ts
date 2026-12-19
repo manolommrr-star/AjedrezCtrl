@@ -1,30 +1,10 @@
+/** Datos tal como los entrega la base (mismos nombres que sus columnas). */
 
-export interface Profile {
+/** Organizador con sesión en el panel (get_my_profile). */
+export interface Organizer {
   id: string;
-  username: string | null;
-  full_name: string | null;
-  avatar_url: string | null;
-  bio: string | null;
-  phone: string | null;
-  date_of_birth: string | null;
-  country: string | null;
-  city: string | null;
-  language: string;
-  timezone: string;
-  email_notifications: boolean;
-  push_notifications: boolean;
-  is_active: boolean;
-  is_verified: boolean;
-  verification_token: string | null;
-  verified_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface UserWithAuth extends Profile {
   email: string;
-  email_confirmed_at: string | null;
-  role: 'user' | 'organizer' | 'admin';
+  full_name: string | null;
 }
 
 export interface Tournament {
@@ -32,8 +12,8 @@ export interface Tournament {
   owner_id: string;
   slug: string;
   name: string;
-  description: string | null;
   date: string;
+  end_date: string | null;
   modality: 'Presencial' | 'Online' | 'Híbrido';
   venue: string | null;
   system: 'Suizo' | 'Arena' | 'Round Robin' | 'Eliminación';
@@ -41,45 +21,24 @@ export interface Tournament {
   time_control: string;
   prize_mxn: number;
   rules: string | null;
+  organizer: string | null;
+  /** Publicado sigue siéndolo con la venta en pausa (sale_paused). Archivado se puede recuperar. */
+  status: 'Borrador' | 'Publicado' | 'Finalizado' | 'Archivado';
+  sale_paused: boolean;
+  /** Primera publicación: desde entonces el enlace no cambia. */
+  published_at: string | null;
+  registration_close_at: string;
   /** Cobro en línea: los boletos sin pagar apartan el lugar 30 min. */
-  online_payment?: boolean;
-  status: 'Borrador' | 'Publicado' | 'En curso' | 'Finalizado' | 'Cancelado';
-  registration_open_at: string | null;
-  registration_close_at: string | null;
-  max_participants: number | null;
-  require_approval: boolean;
-  organizer?: string | null;
-  start_date?: string | null;
-  end_date?: string | null;
-  prize_money?: number | null;
-  fide_event_id?: string | null;
+  online_payment: boolean;
   created_at: string;
   updated_at: string;
-
-  // Optional joined categories
   categories?: TournamentCategory[];
-
-  // CamelCase aliases for backward compatibility
-  ownerId: string;
-  timeControl: string;
-  prize: string;
-  prizeMoney?: number | null;
-  fideEventId?: string | null;
-  startDate?: string | null;
-  endDate?: string | null;
-  registrationOpenAt: string | null;
-  registrationCloseAt: string | null;
-  maxParticipants: number | null;
-  requireApproval: boolean;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export interface TournamentCategory {
   id: number;
   tournament_id: number;
   name: string;
-  description: string | null;
   age_filter:
     | 'Libre'
     | 'Sub-8'
@@ -101,18 +60,6 @@ export interface TournamentCategory {
   is_active: boolean;
   created_at: string;
   updated_at: string;
-
-  // CamelCase aliases for backward compatibility
-  tournamentId: number;
-  ageFilter: TournamentCategory['age_filter'];
-  minAge: number | null;
-  maxAge: number | null;
-  priceMxn: number;
-  spotsTotal: number;
-  spotsTaken: number;
-  isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export interface Registration {
@@ -139,161 +86,50 @@ export interface Registration {
   checked_in_at: string | null;
   registered_at: string;
   updated_at: string;
-
-  // Optional joined relations
   category?: TournamentCategory;
-  tournament?: Tournament;
-
-  // CamelCase aliases for backward compatibility
-  tournamentId: number;
-  categoryId: number;
-  userId: string;
-  fullName: string;
-  dateOfBirth: string | null;
-  paymentStatus: Registration['payment_status'];
-  paymentReference: string | null;
-  paymentAmount: number | null;
-  paidAt: string | null;
-  attendanceStatus: Registration['attendance_status'];
-  checkedInAt: string | null;
-  registeredAt: string;
-  updatedAt: string;
 }
 
-export interface CreateTournamentInput {
-  name: string;
-  description?: string;
-  date: string;
-  modality: 'Presencial' | 'Online' | 'Híbrido';
-  venue?: string;
-  system: 'Suizo' | 'Arena' | 'Round Robin' | 'Eliminación';
-  rounds: number;
-  time_control: string;
-  prize_mxn?: number;
-  rules?: string;
-  registration_open_at?: string;
-  registration_close_at?: string;
-  max_participants?: number;
-  require_approval?: boolean;
-  organizer?: string | null;
-  start_date?: string | null;
-  end_date?: string | null;
-  prize_money?: number | null;
-  fide_event_id?: string | null;
-  initialStatus?: 'Borrador' | 'Publicado';
-  categories?: Array<{
-    name: string;
-    description?: string;
-    age_filter: string;
-    min_age?: number;
-    max_age?: number;
-    price_mxn: number;
-    spots_total: number;
-  }>;
-}
+/** Lo que se guarda de un torneo. El enlace y el estado los pone la base. */
+export type TournamentInput = Pick<
+  Tournament,
+  | 'name'
+  | 'date'
+  | 'end_date'
+  | 'registration_close_at'
+  | 'modality'
+  | 'venue'
+  | 'system'
+  | 'rounds'
+  | 'time_control'
+  | 'prize_mxn'
+  | 'rules'
+  | 'organizer'
+>;
 
-export interface UpdateTournamentInput {
-  name?: string;
-  description?: string | null;
-  date?: string;
-  modality?: Tournament['modality'];
-  venue?: string | null;
-  system?: Tournament['system'];
-  rounds?: number;
-  time_control?: string;
-  prize_mxn?: number;
-  rules?: string | null;
-  status?: Tournament['status'];
-  registration_open_at?: string | null;
-  registration_close_at?: string | null;
-  max_participants?: number | null;
-  require_approval?: boolean;
-  organizer?: string | null;
-  start_date?: string | null;
-  end_date?: string | null;
-  prize_money?: number | null;
-  fide_event_id?: string | null;
-}
+/** Categoría que se guarda; sin `id` es nueva. */
+export type CategoryInput = Pick<
+  TournamentCategory,
+  'name' | 'age_filter' | 'min_age' | 'max_age' | 'price_mxn' | 'spots_total'
+> & { id?: number };
 
-export interface CreateCategoryInput {
-  tournament_id: number;
-  name: string;
-  description?: string;
-  age_filter: TournamentCategory['age_filter'];
-  min_age?: number;
-  max_age?: number;
-  price_mxn: number;
-  spots_total: number;
-}
-
-export interface CreateRegistrationInput {
+export interface RegistrationInput {
   tournament_id: number;
   category_id: number;
   full_name: string;
-  email: string;
-  phone?: string;
-  date_of_birth?: string;
+  phone: string;
+  date_of_birth: string;
+  curp: string;
   club?: string;
-  curp?: string;
   city?: string;
 }
 
-export type GameResult = '1-0' | '0-1' | '1/2-1/2' | '*';
-
-export interface TournamentGame {
-  id: number;
-  round_id: number;
-  white_id: number | null;
-  black_id: number | null;
-  result: GameResult | null;
-  created_at: string;
-  updated_at: string;
-  roundId: number;
-  whiteId: number | null;
-  blackId: number | null;
-}
-
-export interface TournamentRound {
-  id: number;
-  tournament_id: number;
-  number: number;
-  start_time: string | null;
-  end_time: string | null;
-  created_at: string;
-  updated_at: string;
-  tournamentId: number;
-  startTime: string | null;
-  endTime: string | null;
-  games?: TournamentGame[];
-}
-
-export interface AuthState {
-  user: UserWithAuth | null;
-  loading: boolean;
-  isAuthenticated: boolean;
-}
-
-export interface SignUpData {
-  email: string;
-  password: string;
-  username?: string;
-  full_name?: string;
-}
-
-export interface SignInData {
-  email: string;
-  password: string;
-}
-
-// ============================================================================
-// LINEAR FLOW, QR SCANNER, TABLE & EXPORT TYPES
-// ============================================================================
+/* ------------------------------- la app ---------------------------------- */
 
 export type TournamentFlowState = 'idle' | 'draft' | 'published';
 
 export type DashboardSection = 'torneos' | 'administracion' | 'asistencia' | 'configuracion';
 
-export type QRValidationStatus =
+type QRValidationStatus =
   | 'idle'
   | 'valid'
   | 'already_used'
@@ -305,11 +141,7 @@ export type QRValidationStatus =
   | 'invalid_format'
   | 'error';
 
-export type CameraPermissionState =
-  | 'prompt'
-  | 'granted'
-  | 'denied'
-  | 'unsupported';
+export type CameraPermissionState = 'prompt' | 'granted' | 'denied' | 'unsupported';
 
 export interface QRValidationResult {
   status: QRValidationStatus;
@@ -321,26 +153,12 @@ export interface QRValidationResult {
   category?: TournamentCategory;
 }
 
-export type AgeFilterGroup = 'all' | 'sub12' | 'sub18' | 'adult' | 'senior';
-
 export interface RegistrationFilterState {
   search: string;
   paymentStatus: 'all' | Registration['payment_status'];
   attendanceStatus: 'all' | Registration['attendance_status'];
-  ageGroup: AgeFilterGroup;
   categoryId: 'all' | number;
-  dateFrom: string;
-  dateTo: string;
 }
-
-export type SortDirection = 'asc' | 'desc';
-
-export type RegistrationSortField =
-  | 'full_name'
-  | 'registered_at'
-  | 'payment_status'
-  | 'attendance_status'
-  | 'date_of_birth';
 
 export interface RegistrationKpis {
   total: number;
@@ -351,122 +169,8 @@ export interface RegistrationKpis {
   totalRevenueMxn: number;
 }
 
-export interface SystemNotification {
-  id: string;
-  message: string;
-  type: 'success' | 'error' | 'info' | 'warning';
-  createdAt: number;
-}
-
-// ============================================================================
-// COMPATIBILITY TYPES - For backward compatibility with existing components
-// ============================================================================
-
-export interface SellerUser {
-  id: string;
-  name: string;
-  initials: string;
-  email: string;
-  flair: string;
-  verified: boolean;
-  mpConnected: boolean;
-  avatarColor?: string;
-  monthlyRevenueMxn: number;
-}
-
-export type TournamentStatus =
-  | 'Borrador'
-  | 'Publicado'
-  | 'En curso'
-  | 'Finalizado'
-  | 'Cancelado';
-
-export type AgeFilterPreset =
-  | 'Libre'
-  | 'Sub-20'
-  | 'Sub-18'
-  | 'Sub-16'
-  | 'Sub-14'
-  | 'Sub-12'
-  | 'Sub-10'
-  | 'Senior +50'
-  | 'Personalizado';
-
-export interface SellerTournamentCategory {
-  id: string;
-  name: string;
-  description: string;
-  ageFilter: AgeFilterPreset;
-  minAge?: number;
-  maxAge?: number;
-  priceMxn: number;
-  spotsTotal: number;
-  spotsTaken: number;
-}
-
-export interface SellerTournament {
-  id: number;
-  ownerId: string;
-  slug: string;
-  name: string;
-  date: string;
-  registrationDeadline?: string;
-  modality: string;
-  venue?: string;
-  system?: string;
-  rounds?: number;
-  timeControl?: string;
-  prize: string;
-  rules?: string;
-  status: TournamentStatus;
-  categories: SellerTournamentCategory[];
-}
-
-export type AttendanceStatus = 'Presente' | 'Pendiente' | 'Ausente';
-export type PaymentStatus = 'Pagado' | 'Pendiente';
-
 export interface ToastMessage {
   id: number;
   message: string;
   type: 'success' | 'error';
-}
-
-// ============================================================================
-// ADAPTER FUNCTIONS - Convert between new and old types
-// ============================================================================
-
-export function toSellerTournament(t: Tournament): SellerTournament {
-  return {
-    id: t.id,
-    ownerId: t.owner_id,
-    slug: t.slug,
-    name: t.name,
-    date: t.date,
-    registrationDeadline: t.registration_close_at || undefined,
-    modality: t.modality,
-    venue: t.venue || undefined,
-    system: t.system,
-    rounds: t.rounds,
-    timeControl: t.time_control,
-    prize: t.prize || `$ ${t.prize_mxn.toLocaleString('es-MX')} MXN`,
-    rules: t.rules || undefined,
-    status: t.status as TournamentStatus,
-    categories: (t.categories || []).map(toSellerCategory),
-  };
-}
-
-export function toSellerCategory(
-  c: TournamentCategory
-): SellerTournamentCategory {
-  return {
-    id: String(c.id),
-    name: c.name,
-    description: c.description || '',
-    ageFilter: c.ageFilter as AgeFilterPreset,
-    minAge: c.minAge || undefined,
-    maxAge: c.maxAge || undefined,
-    priceMxn: c.priceMxn,
-    spotsTotal: c.spotsTotal,
-    spotsTaken: c.spotsTaken,
-  };
 }

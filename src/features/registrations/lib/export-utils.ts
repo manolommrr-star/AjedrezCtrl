@@ -3,7 +3,6 @@ import { calculateAge, computeRegistrationKpis } from "@/features/registrations/
 import { formatTicketCode } from "@/features/qr-checkin/lib/qr-validation";
 import type {
   Registration,
-  RegistrationFilterState,
   Tournament,
 } from "@/core/types/supabase";
 
@@ -50,10 +49,9 @@ export function escapeCsvCell(value: unknown, delimiter = ','): string {
 /**
  * Builds a multi-sheet XLSX workbook containing Participantes, Resumen, Categorías, and Asistencia.
  */
-export function buildTournamentWorkbook(
+function buildTournamentWorkbook(
   tournament: Tournament | null,
   registrations: Registration[],
-  filters?: RegistrationFilterState,
   exportedAt: Date = new Date()
 ): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
@@ -113,12 +111,6 @@ export function buildTournamentWorkbook(
     { Métrica: 'Asistentes confirmados', Valor: kpis.present },
     { Métrica: 'Ausentes', Valor: kpis.absent },
     { Métrica: 'Ingresos pagados (MXN)', Valor: kpis.totalRevenueMxn },
-    {
-      Métrica: 'Filtros activos',
-      Valor: filters
-        ? `Pago=${filters.paymentStatus}, Asistencia=${filters.attendanceStatus}, Edad=${filters.ageGroup}, Búsqueda="${filters.search}"`
-        : 'Ninguno',
-    },
     { Métrica: 'Fecha exportación', Valor: exportedAt.toISOString() },
   ];
   const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
@@ -180,13 +172,11 @@ export function buildTournamentWorkbook(
 export function generateTournamentExcelBuffer(
   tournament: Tournament | null,
   registrations: Registration[],
-  filters?: RegistrationFilterState,
   exportedAt: Date = new Date()
 ): Uint8Array {
   const wb = buildTournamentWorkbook(
     tournament,
     registrations,
-    filters,
     exportedAt
   );
   const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;

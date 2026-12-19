@@ -1,4 +1,5 @@
-import { FunctionsHttpError, type SupabaseClient } from "@supabase/supabase-js";
+import { FunctionsFetchError, FunctionsHttpError, type SupabaseClient } from "@supabase/supabase-js";
+import { OFFLINE } from "@/core/lib/errors";
 import type { Registration, Tournament } from "@/core/types/supabase";
 import { platformFeePercent } from "../../../supabase/functions/_shared/marketplace";
 
@@ -16,6 +17,7 @@ async function call<T>(client: SupabaseClient, body: Record<string, unknown>): P
     const detail = (await (error.context as Response).json().catch(() => null)) as { error?: string } | null;
     if (detail?.error) return { error: detail.error };
   }
+  if (error instanceof FunctionsFetchError) return { error: OFFLINE };
   return { error: "Mercado Pago no está disponible en este momento." };
 }
 
@@ -33,6 +35,10 @@ export const checkPayment = (client: SupabaseClient, registrationId: number) =>
 /** El organizador pide revisar un cobro de su torneo. */
 export const reviewPayment = (client: SupabaseClient, paymentId: string) =>
   call<{ ok: true }>(client, { action: "review", payment_id: paymentId });
+
+/** El organizador devuelve el dinero de un cobro, por cobro o por boleto. */
+export const refundPayment = (client: SupabaseClient, target: { payment_id: string } | { registration_id: number }) =>
+  call<{ ok: true }>(client, { action: "refund", ...target });
 
 /**
  * Boleto apartado en línea que todavía no está pagado: aún no sirve para entrar.

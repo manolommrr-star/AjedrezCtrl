@@ -109,25 +109,4 @@ export function AuthAlert({ tone, children }: { tone: "error" | "success"; child
 
 export const authLinkClass = linkClass;
 
-/** Supabase devuelve errores en inglés: tradúcelos a mensajes útiles. */
-export function authErrorMessage(err: { message?: string; status?: number } | null | undefined): string {
-  const msg = err?.message ?? "";
-  const m = msg.toLowerCase();
-  if (err?.status === 429 || m.includes("rate limit") || m.includes("security purposes"))
-    return "Demasiadas jugadas seguidas. Espera un momento.";
-  if (m.includes("invalid login credentials")) return "Correo o contraseña incorrectos.";
-  if (m.includes("email not confirmed")) return "Confirma tu correo antes de entrar (revisa tu bandeja).";
-  if (m.includes("already registered") || m.includes("already been registered"))
-    return "Ya existe una cuenta con este correo. Inicia sesión.";
-  if (m.includes("password should be at least") || m.includes("weak password"))
-    return "La contraseña debe tener al menos 10 caracteres.";
-  if (m.includes("should be different")) return "La nueva contraseña debe ser distinta a la anterior.";
-  if (m.includes("auth session missing") || m.includes("could not authenticate"))
-    return "El enlace ya no es válido o venció. Pide uno nuevo.";
-  if (m.includes("signups not allowed")) return "Por ahora no se pueden crear cuentas nuevas.";
-  if (m.includes("failed to fetch") || m.includes("network")) return "Sin conexión. Revisa tu internet.";
-  if (m.includes("invalid") && m.includes("email")) return "Ese correo no parece válido.";
-  return msg || "Algo salió mal. Inténtalo otra vez.";
-}
-
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

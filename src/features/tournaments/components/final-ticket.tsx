@@ -1,5 +1,5 @@
-import { Check, Download } from "lucide-react";
-import { useEffect, useRef, type CSSProperties } from "react";
+import { Check, Download, UserRoundPlus } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { playCrowning, primeSound, stopSound } from "@/features/tournaments/lib/crowning-sound";
 import { Pawn, Queen } from "@/shared/components/ui/chess-pieces";
 import { BoardCover, PrimaryButton } from "./purchase-ui";
@@ -132,6 +132,7 @@ export function FinalTicket({
   saving,
   error,
   onSave,
+  onOtherEmail,
 }: {
   badge: string;
   tournament: string;
@@ -146,7 +147,10 @@ export function FinalTicket({
   saving: boolean;
   error: string;
   onSave: () => void;
+  /** Ya tenía boleto: cierra la sesión de este correo para comprar con otro. */
+  onOtherEmail?: () => Promise<void>;
 }) {
+  const [leaving, setLeaving] = useState(false);
   return (
     <main className="final-ticket bg-[#F3F8EF] text-center text-white">
       <div className="final-info ticket-top flex min-w-0 flex-col items-center justify-center bg-[#1F4A24] px-6 pt-6 pb-5">
@@ -199,6 +203,20 @@ export function FinalTicket({
           <Download className="h-5 w-5" />
           {saving ? "Preparando imagen…" : "Descargar boleto"}
         </PrimaryButton>
+        {onOtherEmail && (
+          <button
+            type="button"
+            disabled={leaving}
+            onClick={() => {
+              setLeaving(true);
+              void onOtherEmail().finally(() => setLeaving(false));
+            }}
+            className={`${display} mt-1.5 inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full text-[15px] font-bold text-[#2A6B2E] transition hover:bg-[#E1EDD8] active:scale-[0.98] disabled:opacity-60`}
+          >
+            <UserRoundPlus className="h-5 w-5" />
+            Comprar otro con otro correo
+          </button>
+        )}
       </div>
     </main>
   );

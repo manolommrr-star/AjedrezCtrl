@@ -12,7 +12,7 @@ const CURP_PATTERN =
 const CHECK_ALPHABET = "0123456789ABCDEFGHIJKLMNÑOPQRSTUVWXYZ";
 
 export const CURP_LENGTH = 18;
-export const PHONE_LENGTH = 10;
+const PHONE_LENGTH = 10;
 
 /** Mayúsculas, sin espacios ni símbolos, máximo 18 caracteres. */
 export function normalizeCurp(raw: string): string {

@@ -6,6 +6,7 @@ import type { Registration, Tournament } from "@/core/types/supabase";
 import { paidWithMercadoPago } from "@/features/payments/mercado-pago";
 import { formatTicketCode } from "@/features/qr-checkin/lib/qr-validation";
 import { filterRegistrations, DEFAULT_REGISTRATION_FILTERS, isActiveRegistration, sortRegistrations } from "@/features/registrations/lib/table-utils";
+import type { UpdatePlayerFn } from "@/features/dashboard/components/EditPlayerSheet";
 import { StaffScannerLink } from "@/features/dashboard/components/StaffScannerLink";
 import {
   ATTENDANCE_LABEL,
@@ -26,12 +27,11 @@ import {
 import { Ticket, display } from "@/shared/components/ui/brand";
 import { Rook } from "@/shared/components/ui/chess-pieces";
 
-type UpdateFn = (id: number, updates: Partial<Registration>) => Promise<{ data: Registration | null; error?: string }>;
 type Quick = "waiting" | "arrived" | "all";
 
 const PAGE = 40;
 const ATTENDANCE: Registration["attendance_status"][] = ["Presente", "Pendiente", "Ausente", "Retirado"];
-const PAYMENT: Registration["payment_status"][] = ["Pagado", "Pendiente", "Exento", "Reembolsado"];
+const PAYMENT: Registration["payment_status"][] = ["Pagado", "Pendiente", "Exento"];
 
 function timeOf(iso: string | null) {
   return iso ? new Date(iso).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";
@@ -54,7 +54,7 @@ export function AttendanceScreen({
   published: boolean;
   registrations: Registration[];
   loading: boolean;
-  onUpdate: UpdateFn;
+  onUpdate: UpdatePlayerFn;
   onGoToTournament: () => void;
 }) {
   const [search, setSearch] = useState("");
@@ -305,16 +305,24 @@ export function AttendanceScreen({
                   <span className="text-[#92400E]">: cobrar {formatMoney(Number(selected.payment_amount ?? 0))} en la entrada</span>
                 )}
               </p>
-              <Segmented
-                name="Pago"
-                value={selected.payment_status}
-                options={PAYMENT}
-                disabled={busyId === selected.id}
-                onChange={(v) => void setPayment(selected, v)}
-              />
-              {paidWithMercadoPago(selected) && (
-                <p className="mt-3 px-1 text-[13px] leading-snug text-[#5C6B5F]">
-                  Se pagó con Mercado Pago. Para devolver el dinero, reembólsalo allá y el boleto se marca solo. Cambiarlo aquí no devuelve nada.
+              {paidWithMercadoPago(selected) ? (
+                <p className="text-[15px] font-bold">
+                  {selected.payment_status === "Reembolsado" ? "Devuelto" : "Pagado"} con Mercado Pago
+                </p>
+              ) : (
+                <Segmented
+                  name="Pago"
+                  value={selected.payment_status}
+                  options={PAYMENT}
+                  disabled={busyId === selected.id}
+                  onChange={(v) => void setPayment(selected, v)}
+                />
+              )}
+              {selected.payment_status !== "Pendiente" && selected.payment_status !== "Exento" && (
+                <p className="mt-2 px-1 text-[13px] leading-snug text-[#5C6B5F]">
+                  {selected.payment_status === "Reembolsado"
+                    ? "Se le devolvió el dinero: este boleto ya no entra."
+                    : "Las devoluciones se hacen en Administración, en la ficha del jugador."}
                 </p>
               )}
             </div>

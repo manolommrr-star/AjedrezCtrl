@@ -23,6 +23,7 @@ import {
   type SubmitEvent,
 } from "react";
 import { flushSync } from "react-dom";
+import { OFFLINE, isOffline } from "@/core/lib/errors";
 import { formValue } from "@/core/lib/form";
 import { ageFitsCategory, isActiveRegistration } from "@/features/registrations/lib/table-utils";
 import { formatTicketCode, ticketQrPayload } from "@/features/qr-checkin/lib/qr-validation";
@@ -46,7 +47,7 @@ import { primeSound, soundReady, stopSound } from "@/features/tournaments/lib/cr
 import { renderTicketImage } from "@/features/tournaments/lib/ticket-image";
 import {
   createRegistration,
-  getMyTournamentRegistrations,
+  getMyTickets,
   getTournamentBySlug,
 } from "@/features/tournaments/services/tournaments-store";
 import {
@@ -100,9 +101,8 @@ const NAME_ERRORS = {
   missing_surname: "Falta el segundo apellido, como aparece en la CURP.",
 };
 
-function ticketPayload(t: Registration): string {
-  return ticketQrPayload(t);
-}
+/** El boleto que cuenta para el límite de uno por correo: uno devuelto deja comprar otra vez. */
+const currentTicket = (tickets: Registration[]) => tickets.find((t) => t.payment_status !== "Reembolsado");
 
 function formatLongDate(value: string): string {
   const d = new Date(value);
@@ -178,6 +178,8 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   const ticketQrUrl = ticketQr && activeTicket && ticketQr.id === activeTicket.id ? ticketQr.url : null;
   const [savingTicket, setSavingTicket] = useState(false);
   const [saveError, setSaveError] = useState("");
+  /** No se pudo buscar el boleto o cambiar de correo. */
+  const [accountError, setAccountError] = useState("");
   // Pago en línea
   const [returning] = useState(
     () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("pago")
@@ -207,14 +209,12 @@ export function TournamentPublicView({ slug }: { slug: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    getTournamentBySlug(slug, buyerDb)
-      .then((result) => {
-        if (cancelled) return;
-        if (result.error) setError("El torneo no existe o todavía no está publicado.");
-        else setTournament(result.data ?? null);
-      })
-      .catch(() => !cancelled && setError("Error al cargar el torneo."))
-      .finally(() => !cancelled && setLoading(false));
+    void getTournamentBySlug(slug, buyerDb).then((result) => {
+      if (cancelled) return;
+      setError(result.error);
+      setTournament(result.data);
+      setLoading(false);
+    });
     return () => {
       cancelled = true;
     };
@@ -248,12 +248,14 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   useEffect(() => {
     if (!authEmail || !tournamentId) return;
     let cancelled = false;
-    void getMyTournamentRegistrations(tournamentId, buyerDb).then((result) => {
+    void getMyTickets(tournamentId, buyerDb).then((result) => {
       if (cancelled) return;
       const tickets = result.data ?? [];
       setMyTickets(tickets);
       setTicketsChecked(true);
-      const existing = tickets[0];
+      setAccountError(result.error ?? "");
+      // De regreso del pago también interesa uno que se devolvió.
+      const existing = currentTicket(tickets) ?? (returning ? tickets[0] : undefined);
       if (existing) {
         // Already bought for this tournament: a purchase in progress shows that ticket instead.
         // (activeTicket is only rendered on the ticket step, so setting it here is harmless.)
@@ -287,7 +289,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   useEffect(() => {
     if (!activeTicket) return;
     let cancelled = false;
-    void QRCode.toDataURL(ticketPayload(activeTicket), {
+    void QRCode.toDataURL(ticketQrPayload(activeTicket), {
       width: 560,
       margin: 1,
       color: { dark: "#1C2B1F", light: "#FFFFFF" },
@@ -353,8 +355,10 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   /* ------------------------------- actions ------------------------------- */
 
   const categories = tournament?.categories ?? [];
-  const closeAt = tournament?.registration_close_at ? new Date(tournament.registration_close_at) : null;
+  const closeAt = tournament ? new Date(tournament.registration_close_at) : null;
   const saleClosed = Boolean(closeAt && closeAt.getTime() < openedAt);
+  const salePaused = Boolean(tournament?.sale_paused) && !saleClosed;
+  const myTicket = currentTicket(myTickets);
   const categoryName = (id: number) => categories.find((c) => c.id === id)?.name ?? "Categoría";
 
   const showExistingTicket = (t: Registration) => {
@@ -367,8 +371,8 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   /** Fetches the buyer's ticket for this tournament; shows it and returns true if there is one. */
   const showTicketIfAlreadyBought = async () => {
     if (!tournament) return false;
-    const { data } = await getMyTournamentRegistrations(tournament.id, buyerDb);
-    const existing = data?.[0];
+    const { data } = await getMyTickets(tournament.id, buyerDb);
+    const existing = currentTicket(data ?? []);
     if (!existing) return false;
     setMyTickets(data ?? []);
     showExistingTicket(existing);
@@ -376,13 +380,13 @@ export function TournamentPublicView({ slug }: { slug: string }) {
   };
 
   const chooseCategory = (cat: TournamentCategory) => {
-    // One ticket per email per tournament.
-    if (authEmail && myTickets[0]) {
-      showExistingTicket(myTickets[0]);
-      return;
-    }
     // Antes de la transición, para que sea este boleto el que viaja al siguiente paso.
     flushSync(() => setSelectedCategory(cat));
+    // Un boleto por correo. La categoría queda elegida por si sigue con otro correo.
+    if (authEmail && myTicket) {
+      showExistingTicket(myTicket);
+      return;
+    }
     setRegisterError("");
     // Returning buyers: reuse contact details from their last ticket.
     const last = myTickets[0];
@@ -406,9 +410,11 @@ export function TournamentPublicView({ slug }: { slug: string }) {
     setOtpLoading(false);
     if (err) {
       setOtpError(
-        err.status === 429
-          ? "Espera un momento antes de pedir otro código."
-          : "No pudimos enviar el código. Revisa tu correo e inténtalo de nuevo."
+        isOffline(err)
+          ? OFFLINE
+          : err.status === 429
+            ? "Espera un momento antes de pedir otro código."
+            : "No pudimos enviar el código. Revisa tu correo e inténtalo de nuevo."
       );
       return false;
     }
@@ -435,7 +441,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
     const { error: err } = await verifyBuyerEmailCode(otpEmail, code);
     if (err) {
       setOtpLoading(false);
-      setOtpError("Código incorrecto o vencido. Revísalo o pide uno nuevo.");
+      setOtpError(isOffline(err) ? OFFLINE : "Código incorrecto o vencido. Revísalo o pide uno nuevo.");
       return;
     }
     await continueVerified();
@@ -462,11 +468,22 @@ export function TournamentPublicView({ slug }: { slug: string }) {
     await continueVerified();
   };
 
+  /** Cierra la sesión del correo actual y sigue con otro, en la categoría que ya había elegido. */
   const handleChangeEmail = async () => {
-    await signOutBuyer();
+    const { error: err } = await signOutBuyer();
+    if (err) {
+      setAccountError(isOffline(err) ? OFFLINE : "No pudimos cerrar tu sesión. Inténtalo otra vez.");
+      return;
+    }
+    stopSound();
+    setPromotion("off");
     setMyTickets([]);
     setActiveTicket(null);
+    setOtpEmail("");
     setOtpError("");
+    setPayMessage("");
+    setSaveError("");
+    setAccountError("");
     go(selectedCategory ? "email" : "category");
   };
 
@@ -537,7 +554,6 @@ export function TournamentPublicView({ slug }: { slug: string }) {
           tournament_id: tournament.id,
           category_id: selectedCategory.id,
           full_name: name,
-          email: authEmail ?? "",
           curp: curp.curp,
           date_of_birth: curp.birthDate,
           phone,
@@ -547,8 +563,8 @@ export function TournamentPublicView({ slug }: { slug: string }) {
         buyerDb
       );
       if (result.error || !result.data) {
-        if (result.error?.code === "already_has_ticket" && (await showTicketIfAlreadyBought())) return;
-        setRegisterError(result.error?.message || "No se pudo completar la compra.");
+        if (result.alreadyHasTicket && (await showTicketIfAlreadyBought())) return;
+        setRegisterError(result.error ?? "");
         return;
       }
       const created = result.data;
@@ -596,7 +612,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
         dateLabel: formatLongDate(tournament.date),
         venue: tournament.venue,
         ticketCode: code,
-        qrPayload: ticketPayload(activeTicket),
+        qrPayload: ticketQrPayload(activeTicket),
         email: activeTicket.email,
       });
       const file = new File([blob], `boleto-${code}.png`, { type: "image/png" });
@@ -668,8 +684,9 @@ export function TournamentPublicView({ slug }: { slug: string }) {
           doorPayment={atDoor > 0 ? `Pagas ${formatMoney(atDoor)} en la entrada` : null}
           covered={promotion !== "off"}
           saving={savingTicket}
-          error={saveError}
+          error={saveError || accountError}
           onSave={() => void saveTicketImage()}
+          onOtherEmail={ticketIsExisting ? handleChangeEmail : undefined}
         />
         {promotion !== "off" && promotion !== "done" && (
           <Promotion
@@ -708,20 +725,27 @@ export function TournamentPublicView({ slug }: { slug: string }) {
       <div className="grid min-h-dvh place-items-center bg-[#1F4A24] px-6">
         <div className="w-full max-w-sm text-center text-white">
           <King className="king-falls mx-auto h-24 w-24 text-[#81B64C]" />
-          <h1 className={`${display} mt-8 text-3xl leading-tight font-extrabold text-balance`}>Este enlace no está disponible</h1>
+          <h1 className={`${display} mt-8 text-3xl leading-tight font-extrabold text-balance`}>
+            {error ? "No pudimos abrir el torneo" : "Este enlace no está disponible"}
+          </h1>
           <p className="mt-3 text-base leading-relaxed text-[#C6DDB8]">
-            {error || "El torneo no existe o todavía no está publicado."} Pide al organizador el enlace correcto.
+            {error ?? "El torneo no existe, ya terminó o todavía no está publicado. Pide al organizador el enlace correcto."}
           </p>
+          {error && (
+            <div className="mt-6">
+              <PrimaryButton onClick={() => window.location.reload()}>Reintentar</PrimaryButton>
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
-  const prize = tournament.prize_mxn || tournament.prizeMoney || 0;
+  const prize = Number(tournament.prize_mxn);
   const flowSteps = authEmail ? ["Categoría", "Datos", "Boleto"] : ["Categoría", "Correo", "Datos", "Boleto"];
   const flowIndex =
     step === "category" ? 0 : step === "email" || step === "code" ? 1 : step === "details" ? flowSteps.length - 2 : flowSteps.length - 1;
-  const hasInfo = Boolean(tournament.description || tournament.rules);
+  const hasInfo = Boolean(tournament.rules);
 
   return (
     // En celular todo se desplaza junto; en computadora la portada queda fija a la izquierda.
@@ -739,10 +763,10 @@ export function TournamentPublicView({ slug }: { slug: string }) {
         <div className="relative mx-auto flex w-full max-w-md flex-col px-5 pt-[max(env(safe-area-inset-top),16px)] pb-7 lg:mx-0 lg:max-w-none lg:px-12 lg:py-10">
           <div className="flex h-10 items-center justify-between gap-3">
             <BrandMark />
-            {authEmail && myTickets[0] && step !== "ticket" && (
+            {authEmail && myTicket && step !== "ticket" && (
               <button
                 type="button"
-                onClick={() => showExistingTicket(myTickets[0])}
+                onClick={() => showExistingTicket(myTicket)}
                 className="pop inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold text-[#1F4A24] active:scale-95"
               >
                 <Ticket className="h-4 w-4" />
@@ -785,7 +809,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                   <button
                     type="button"
                     onClick={() => setDetailsOpen(true)}
-                    aria-label="Ver detalles y reglas"
+                    aria-label="Ver reglas"
                     className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-[#1F4A24] px-4 text-sm font-bold text-[#DCE8D4] ring-2 ring-[#4C8050] transition hover:bg-[#2F6A35] active:scale-95"
                   >
                     <ScrollText className="h-4 w-4" />
@@ -820,6 +844,8 @@ export function TournamentPublicView({ slug }: { slug: string }) {
             <PawnTrack steps={flowSteps} current={flowIndex} />
           )}
 
+          <ErrorText message={accountError} />
+
           {/* --------------------------- 1. categoría --------------------------- */}
           {step === "category" && (
             <section aria-labelledby="cat-title" className="mt-5 pb-8">
@@ -827,7 +853,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                 ¿En qué categoría juegas?
               </h2>
 
-              {authEmail && myTickets[0] && (
+              {authEmail && myTicket && (
                 <p className="mt-2 text-sm leading-relaxed text-[#4A5A4D]">
                   Ya tienes boleto con <span className="font-semibold break-all text-[#1C2B1F]">{authEmail}</span>.{" "}
                   <button type="button" onClick={() => void handleChangeEmail()} className={`cursor-pointer ${linkClass}`}>
@@ -842,6 +868,11 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                   {closeAt.toLocaleDateString("es-MX", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })}.
                 </p>
               )}
+              {salePaused && (
+                <p role="status" className="mt-3 rounded-[20px] bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
+                  La venta está en pausa. Vuelve más tarde.
+                </p>
+              )}
               {categories.length === 0 ? (
                 <p className="mt-3 rounded-[26px] border-2 border-dashed border-[#C9DABD] bg-white p-8 text-center text-[15px] text-[#5C6B5F]">
                   Todavía no hay categorías a la venta.
@@ -852,13 +883,13 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                     const left = spotsLeft(cat);
                     const soldOut = left <= 0;
                     const few = !soldOut && left <= 5;
-                    const off = soldOut || saleClosed;
+                    const off = soldOut || saleClosed || salePaused;
                     return (
                       <li key={cat.id} className="rise" style={order(i + 2)}>
                         <button
                           type="button"
                           disabled={off}
-                          onClick={() => chooseCategory(cat as TournamentCategory)}
+                          onClick={() => chooseCategory(cat)}
                           style={selectedCategory?.id === cat.id ? { viewTransitionName: "ticket" } : undefined}
                           className="ticket-shadow block w-full rounded-[26px] text-left transition duration-200 outline-offset-4 outline-[#2A6B2E] enabled:cursor-pointer enabled:hover:-translate-y-0.5 enabled:active:scale-[0.975] disabled:cursor-not-allowed"
                         >
@@ -1319,7 +1350,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
           >
             <div className="flex items-center justify-between gap-3">
               <h2 id="info-title" className={`${display} text-2xl font-extrabold`}>
-                Detalles y reglas
+                Reglas
               </h2>
               <button
                 type="button"
@@ -1331,15 +1362,7 @@ export function TournamentPublicView({ slug }: { slug: string }) {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {tournament.description && (
-              <p className="mt-4 text-[15px] leading-relaxed whitespace-pre-line text-[#2F3D32]">{tournament.description}</p>
-            )}
-            {tournament.rules && tournament.rules !== tournament.description && (
-              <>
-                <h3 className={`${display} mt-5 text-lg font-bold`}>Reglas</h3>
-                <p className="mt-1 text-[15px] leading-relaxed whitespace-pre-line text-[#2F3D32]">{tournament.rules}</p>
-              </>
-            )}
+            <p className="mt-4 text-[15px] leading-relaxed whitespace-pre-line text-[#2F3D32]">{tournament.rules}</p>
           </div>
         </div>
       )}

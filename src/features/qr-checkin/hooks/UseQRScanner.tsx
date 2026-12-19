@@ -316,5 +316,3 @@ export function useQRScanner({
     resetResult,
   };
 }
-
-export const UseQRScanner = useQRScanner;

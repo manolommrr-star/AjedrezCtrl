@@ -3,7 +3,7 @@
  * dinámicas en el servidor: el torneo va en `?t=` y el token del escáner en
  * el `#` (no viaja al servidor ni queda en registros).
  */
-export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 /** Sitio de pruebas: otra base de datos y solo cuentas de prueba de Mercado Pago. */
 export const IS_TEST_SITE = process.env.NEXT_PUBLIC_ENTORNO === "pruebas";

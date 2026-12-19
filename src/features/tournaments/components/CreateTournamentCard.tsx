@@ -1,58 +1,49 @@
 "use client";
 
 import { ChevronDown, Minus, Plus, Save, Trash2 } from "lucide-react";
-import { useMemo, useState, type FormEvent, type ReactNode, type RefObject } from "react";
-import { slugifyTournamentName } from "@/features/tournaments/services/tournaments-store";
-import type { AgeFilterPreset, SellerTournamentCategory, Tournament } from "@/core/types/supabase";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { previewSlug } from "@/features/tournaments/services/tournaments-store";
+import type { CategoryInput, Tournament, TournamentCategory, TournamentInput } from "@/core/types/supabase";
 import { ActionBar, Btn, Card, Chip, Notice, SectionTitle, Select, labelClass } from "@/features/dashboard/components/ui";
 import { PIECES, display, fieldClass } from "@/shared/components/ui/brand";
 import { Rook } from "@/shared/components/ui/chess-pieces";
 
-export interface TournamentFormPayload {
-  name: string;
-  datetime: string;
-  registrationDeadline: string;
-  modality: "Presencial" | "Online" | "Híbrido";
-  venue: string;
-  system: "Suizo" | "Arena" | "Round Robin" | "Eliminación";
-  rounds: number;
-  timeControl: string;
-  prize: number;
-  organizer: string;
-  startDate: string;
-  endDate: string;
-  rules: string;
-  categories: Array<SellerTournamentCategory & { dbId?: number }>;
-}
-
 interface CreateTournamentCardProps {
-  nameInputRef?: RefObject<HTMLInputElement | null>;
-  initialTournament?: Tournament | null;
-  isSubmitting?: boolean;
-  disabledAuth?: boolean;
-  /** Prefills "Organizador" on new tournaments. */
-  defaultOrganizer?: string;
-  onPublish: (payload: TournamentFormPayload) => Promise<void> | void;
-  onCancelEdit?: () => void;
+  /** Torneo que se edita; sin él, se crea uno nuevo. */
+  initialTournament: Tournament | null;
+  isSubmitting: boolean;
+  /** Llena "Organiza" en los torneos nuevos. */
+  defaultOrganizer: string;
+  onSave: (data: TournamentInput, categories: CategoryInput[]) => Promise<void>;
+  onCancel: () => void;
 }
 
-const AGE_FILTER_OPTIONS: { value: string; label: string; minAge?: number; maxAge?: number }[] = [
+/** Categoría en el formulario: `key` la identifica aunque todavía no se haya guardado. */
+type FormCategory = CategoryInput & { key: string; spots_taken: number };
+type AgeFilter = TournamentCategory["age_filter"];
+
+const AGE_FILTERS: { value: AgeFilter; label: string; min?: number; max?: number }[] = [
   { value: "Libre", label: "Libre" },
-  { value: "Sub-20", label: "Sub-20", maxAge: 20 },
-  { value: "Sub-18", label: "Sub-18", maxAge: 18 },
-  { value: "Sub-16", label: "Sub-16", maxAge: 16 },
-  { value: "Sub-14", label: "Sub-14", maxAge: 14 },
-  { value: "Sub-12", label: "Sub-12", maxAge: 12 },
-  { value: "Sub-10", label: "Sub-10", maxAge: 10 },
-  { value: "Sub-8", label: "Sub-8", maxAge: 8 },
-  { value: "Veterano", label: "Veterano (+50)", minAge: 50 },
+  { value: "Sub-20", label: "Sub-20", max: 20 },
+  { value: "Sub-18", label: "Sub-18", max: 18 },
+  { value: "Sub-16", label: "Sub-16", max: 16 },
+  { value: "Sub-14", label: "Sub-14", max: 14 },
+  { value: "Sub-12", label: "Sub-12", max: 12 },
+  { value: "Sub-10", label: "Sub-10", max: 10 },
+  { value: "Sub-8", label: "Sub-8", max: 8 },
+  { value: "Veterano", label: "Veterano (+50)", min: 50 },
   { value: "Femenil", label: "Femenil" },
   { value: "Mixta", label: "Mixta" },
 ];
 
+const agesOf = (filter: AgeFilter) => {
+  const preset = AGE_FILTERS.find((o) => o.value === filter);
+  return { age_filter: filter, min_age: preset?.min ?? null, max_age: preset?.max ?? null };
+};
+
 const TIME_CONTROLS = ["3+2 Blitz", "5+3 Blitz", "10+5 Rápido", "15+10 Rápido", "30+15 Clásico", "90+30 Estándar"];
-const MODALITIES: TournamentFormPayload["modality"][] = ["Presencial", "Online", "Híbrido"];
-const QUICK_CATEGORIES = ["Libre", "Sub-18", "Sub-16", "Sub-14", "Sub-12", "Sub-10"];
+const MODALITIES: Tournament["modality"][] = ["Presencial", "Online", "Híbrido"];
+const QUICK_CATEGORIES: AgeFilter[] = ["Libre", "Sub-18", "Sub-16", "Sub-14", "Sub-12", "Sub-10"];
 
 function pad(n: number) {
   return String(n).padStart(2, "0");
@@ -68,37 +59,20 @@ function defaultStart(): Date {
   return d;
 }
 
-function toDatetimeLocalValue(iso: string | null | undefined, fallback: string): string {
-  if (!iso) return fallback;
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(iso) && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(iso)) return iso.slice(0, 16);
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? fallback : toLocalInput(d);
-}
+/** Lo que escribe un `datetime-local` ("AAAA-MM-DDTHH:mm", hora local) como fecha absoluta. */
+const toIso = (local: string) => new Date(local).toISOString();
 
-/** "YYYY-MM-DDTHH:mm" in the organizer's local time → absolute ISO (timestamptz-safe). */
-function localInputToIso(value: string): string {
-  if (!value) return "";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toISOString();
-}
+const digits = (value: string) => Number(value.replace(/\D/g, "") || 0);
 
-function normalizeAgeFilterForDb(value: string): AgeFilterPreset {
-  if (value === "Senior +50") return "Veterano" as AgeFilterPreset;
-  return value as AgeFilterPreset;
-}
-
-function newCategory(preset: string): SellerTournamentCategory & { dbId?: number } {
-  const opt = AGE_FILTER_OPTIONS.find((o) => o.value === preset);
+let newKeys = 0;
+function newCategory(filter: AgeFilter): FormCategory {
   return {
-    id: `cat-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    name: preset,
-    description: "",
-    ageFilter: normalizeAgeFilterForDb(preset),
-    minAge: opt?.minAge,
-    maxAge: opt?.maxAge,
-    priceMxn: preset === "Libre" ? 450 : 300,
-    spotsTotal: preset === "Libre" ? 40 : 24,
-    spotsTaken: 0,
+    key: `nueva-${++newKeys}`,
+    name: filter,
+    ...agesOf(filter),
+    price_mxn: filter === "Libre" ? 450 : 300,
+    spots_total: filter === "Libre" ? 40 : 24,
+    spots_taken: 0,
   };
 }
 
@@ -118,113 +92,114 @@ function Field({ label, htmlFor, children, hint }: { label: string; htmlFor: str
  * Formulario de crear / editar torneo, mobile-first: una columna, campos de 56px,
  * chips para opciones frecuentes y botón de guardar fijo abajo.
  */
-export function CreateTournamentCard({
-  nameInputRef,
-  initialTournament,
-  isSubmitting = false,
-  disabledAuth = false,
-  defaultOrganizer = "",
-  onPublish,
-  onCancelEdit,
-}: CreateTournamentCardProps) {
-  const isEditMode = Boolean(initialTournament);
-
-  const [start] = useState(defaultStart);
+export function CreateTournamentCard({ initialTournament, isSubmitting, defaultOrganizer, onSave, onCancel }: CreateTournamentCardProps) {
   const [name, setName] = useState(initialTournament?.name ?? "");
-  const [datetime, setDatetime] = useState(() => toDatetimeLocalValue(initialTournament?.date, toLocalInput(start)));
-  const [registrationDeadline, setRegistrationDeadline] = useState(() =>
-    toDatetimeLocalValue(initialTournament?.registration_close_at, "")
-  );
-  const [modality, setModality] = useState<TournamentFormPayload["modality"]>(initialTournament?.modality ?? "Presencial");
+  const [start, setStart] = useState(() => toLocalInput(initialTournament ? new Date(initialTournament.date) : defaultStart()));
+  const [close, setClose] = useState(() => (initialTournament ? toLocalInput(new Date(initialTournament.registration_close_at)) : start));
+  const [modality, setModality] = useState(initialTournament?.modality ?? "Presencial");
   const [venue, setVenue] = useState(initialTournament?.venue ?? "");
-  const [system, setSystem] = useState<TournamentFormPayload["system"]>(initialTournament?.system ?? "Suizo");
+  const [system, setSystem] = useState(initialTournament?.system ?? "Suizo");
   const [rounds, setRounds] = useState(initialTournament?.rounds ?? 5);
   const [timeControl, setTimeControl] = useState(initialTournament?.time_control ?? "10+5 Rápido");
   const [prize, setPrize] = useState(String(initialTournament?.prize_mxn ?? 0));
   const [organizer, setOrganizer] = useState(initialTournament?.organizer ?? defaultOrganizer);
   const [endDate, setEndDate] = useState(initialTournament?.end_date ?? "");
   const [rules, setRules] = useState(initialTournament?.rules ?? "");
-  const [moreOpen, setMoreOpen] = useState(Boolean(initialTournament?.end_date || initialTournament?.registration_close_at));
+  const [moreOpen, setMoreOpen] = useState(Boolean(initialTournament?.end_date));
   const [formError, setFormError] = useState<string | null>(null);
-  const [categories, setCategories] = useState<Array<SellerTournamentCategory & { dbId?: number }>>(() => {
-    if (initialTournament?.categories && initialTournament.categories.length > 0) {
-      return initialTournament.categories.map((c) => ({
-        id: `db-${c.id}`,
-        dbId: c.id,
-        name: c.name,
-        description: c.description ?? "",
-        ageFilter: c.age_filter as AgeFilterPreset,
-        minAge: c.min_age ?? undefined,
-        maxAge: c.max_age ?? undefined,
-        priceMxn: c.price_mxn,
-        spotsTotal: c.spots_total,
-        spotsTaken: c.spots_taken,
-      }));
-    }
-    return [newCategory("Libre")];
-  });
+  const [categories, setCategories] = useState<FormCategory[]>(() =>
+    initialTournament?.categories?.length
+      ? initialTournament.categories.map((c) => ({
+          key: String(c.id),
+          id: c.id,
+          name: c.name,
+          age_filter: c.age_filter,
+          min_age: c.min_age,
+          max_age: c.max_age,
+          price_mxn: Number(c.price_mxn),
+          spots_total: c.spots_total,
+          spots_taken: c.spots_taken,
+        }))
+      : [newCategory("Libre")]
+  );
 
   const customTimeControl = !TIME_CONTROLS.includes(timeControl);
 
-  const previewSlug = useMemo(() => {
-    if (initialTournament?.slug) return initialTournament.slug;
-    return slugifyTournamentName(name) || "nombre-del-torneo";
-  }, [initialTournament?.slug, name]);
+  // El enlace lo decide la base (sin repetidos) y queda fijo desde la primera publicación.
+  const fixedSlug = initialTournament?.published_at ? initialTournament.slug : null;
+  const [slug, setSlug] = useState(initialTournament?.slug ?? "");
+  const tournamentId = initialTournament?.id;
+  useEffect(() => {
+    if (fixedSlug || !name.trim()) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void previewSlug(name, tournamentId).then((s) => alive && s && setSlug(s));
+    }, 400);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [name, fixedSlug, tournamentId]);
 
-  const updateCategory = (id: string, patch: Partial<SellerTournamentCategory>) =>
-    setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
-
-  const handleAgePresetChange = (id: string, preset: string) => {
-    const opt = AGE_FILTER_OPTIONS.find((o) => o.value === preset);
-    updateCategory(id, { ageFilter: normalizeAgeFilterForDb(preset), minAge: opt?.minAge, maxAge: opt?.maxAge });
+  const changeStart = (value: string) => {
+    // Si el cierre era la hora de inicio, o queda después, se mueve con ella.
+    if (close === start || close > value) setClose(value);
+    setStart(value);
   };
 
-  const removeCategory = (id: string) => {
+  const updateCategory = (key: string, patch: Partial<FormCategory>) =>
+    setCategories((prev) => prev.map((c) => (c.key === key ? { ...c, ...patch } : c)));
+
+  const removeCategory = (key: string) => {
     if (categories.length <= 1) return;
-    setCategories((prev) => prev.filter((c) => c.id !== id));
+    setCategories((prev) => prev.filter((c) => c.key !== key));
+  };
+
+  const findError = (): string | null => {
+    if (!name.trim()) return "Tu torneo necesita un nombre.";
+    if (!start) return "¿Cuándo empieza? Pon la fecha y la hora.";
+    if (!close) return "¿Cuándo cierra la venta? Pon la fecha y la hora.";
+    if (close > start) return "Jugada ilegal: la venta cierra después de empezar el torneo.";
+    if (!venue.trim() && modality !== "Online") return "¿Dónde se juega? Escribe el lugar.";
+    if (!timeControl.trim()) return "Escribe el ritmo de juego.";
+    if (endDate && endDate < start.slice(0, 10)) return "Jugada ilegal: termina antes de empezar. Revisa las fechas.";
+    if (categories.some((c) => !c.name.trim())) return "Una categoría no tiene nombre.";
+    if (categories.some((c) => c.spots_total < 1)) return "Cada categoría necesita al menos un lugar.";
+    const full = categories.find((c) => c.spots_taken > c.spots_total);
+    if (full) return `Jugada ilegal: ${full.name} ya tiene ${full.spots_taken} boletos vendidos.`;
+    return null;
   };
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!name.trim()) {
-      setFormError("Tu torneo necesita un nombre.");
-      return;
-    }
-    if (!venue.trim() && modality !== "Online") {
-      setFormError("¿Dónde se juega? Escribe el lugar.");
-      return;
-    }
-    const startDate = datetime.slice(0, 10);
-    if (endDate && endDate < startDate) {
-      setFormError("Jugada ilegal: termina antes de empezar. Revisa las fechas.");
-      return;
-    }
-    if (categories.some((c) => c.spotsTaken > c.spotsTotal)) {
-      setFormError("Jugada ilegal: una categoría tiene menos lugares que boletos vendidos.");
-      return;
-    }
-    setFormError(null);
-
-    await onPublish({
-      name: name.trim(),
-      datetime: localInputToIso(datetime),
-      registrationDeadline: localInputToIso(registrationDeadline),
-      modality,
-      venue: venue.trim() || "Por definir",
-      system,
-      rounds: Math.max(1, rounds),
-      timeControl: timeControl.trim() || "10+5 Rápido",
-      prize: Math.max(0, Number(prize || 0)),
-      organizer: organizer.trim(),
-      startDate,
-      endDate,
-      rules: rules.trim(),
-      categories: categories.map((c) => ({
-        ...c,
-        ageFilter: normalizeAgeFilterForDb(c.ageFilter),
-        name: c.name.trim() || "General",
-      })),
-    });
+    const problem = findError();
+    setFormError(problem);
+    if (problem) return;
+    await onSave(
+      {
+        name: name.trim(),
+        date: toIso(start),
+        end_date: endDate || null,
+        registration_close_at: toIso(close),
+        modality,
+        venue: venue.trim() || "Por definir",
+        system,
+        rounds,
+        time_control: timeControl.trim(),
+        prize_mxn: digits(prize),
+        rules: rules.trim() || null,
+        organizer: organizer.trim() || null,
+      },
+      categories.map((c) => ({
+        id: c.id,
+        name: c.name.trim(),
+        age_filter: c.age_filter,
+        min_age: c.min_age,
+        max_age: c.max_age,
+        price_mxn: c.price_mxn,
+        spots_total: c.spots_total,
+      }))
+    );
   }
 
   return (
@@ -235,22 +210,39 @@ export function CreateTournamentCard({
         <Card className="space-y-3.5 p-4">
           <Field label="Nombre del torneo" htmlFor="t-name">
             <input
-              ref={nameInputRef}
               id="t-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ej. Abierto de Primavera 2027"
               autoCapitalize="words"
+              maxLength={120}
               className={fieldClass}
             />
-            <p className="mt-1 truncate px-1 text-xs text-[#5C6B5F]">Enlace: /torneos/?t={previewSlug}</p>
+            {slug && (
+              <p className="mt-1 px-1 text-xs text-[#5C6B5F]">
+                <span className="break-all">Enlace: /torneos/?t={slug}</span>
+                {!fixedSlug && <span className="block">Queda fijo al publicar.</span>}
+              </p>
+            )}
           </Field>
           <Field label="Fecha y hora de inicio" htmlFor="t-datetime">
             <input
               id="t-datetime"
               type="datetime-local"
-              value={datetime}
-              onChange={(e) => setDatetime(e.target.value)}
+              value={start}
+              onChange={(e) => changeStart(e.target.value)}
+              required
+              className={fieldClass}
+            />
+          </Field>
+          <Field label="Cierre de venta" htmlFor="t-deadline" hint="A esa hora cae la bandera: nadie más compra.">
+            <input
+              id="t-deadline"
+              type="datetime-local"
+              value={close}
+              max={start}
+              onChange={(e) => setClose(e.target.value)}
+              required
               className={fieldClass}
             />
           </Field>
@@ -269,6 +261,7 @@ export function CreateTournamentCard({
               id="t-venue"
               value={venue}
               onChange={(e) => setVenue(e.target.value)}
+              maxLength={200}
               placeholder={modality === "Online" ? "Ej. Lichess" : "Ej. Casa de la Cultura, Puebla"}
               className={fieldClass}
             />
@@ -278,6 +271,7 @@ export function CreateTournamentCard({
               id="t-organizer"
               value={organizer}
               onChange={(e) => setOrganizer(e.target.value)}
+              maxLength={120}
               placeholder="Tu nombre o el de tu club"
               className={fieldClass}
             />
@@ -310,6 +304,7 @@ export function CreateTournamentCard({
                 aria-label="Ritmo personalizado"
                 value={timeControl}
                 onChange={(e) => setTimeControl(e.target.value)}
+                maxLength={60}
                 placeholder="Ej. 60+30 Clásico"
                 autoFocus
                 className={`${fieldClass} mt-2`}
@@ -335,7 +330,7 @@ export function CreateTournamentCard({
                 <button
                   type="button"
                   aria-label="Una ronda más"
-                  onClick={() => setRounds((r) => Math.min(20, r + 1))}
+                  onClick={() => setRounds((r) => Math.min(30, r + 1))}
                   className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-full bg-[#E6F2DE] text-[#1F4A24] transition active:scale-90"
                 >
                   <Plus className="h-5 w-5" />
@@ -343,7 +338,7 @@ export function CreateTournamentCard({
               </div>
             </div>
             <Field label="Sistema" htmlFor="t-system">
-              <Select id="t-system" value={system} onChange={(e) => setSystem(e.target.value as TournamentFormPayload["system"])}>
+              <Select id="t-system" value={system} onChange={(e) => setSystem(e.target.value as Tournament["system"])}>
                 <option value="Suizo">Suizo</option>
                 <option value="Round Robin">Round Robin</option>
                 <option value="Arena">Arena</option>
@@ -372,27 +367,28 @@ export function CreateTournamentCard({
         <SectionTitle>Categorías y boletos</SectionTitle>
         <div className="space-y-2.5">
           {categories.map((cat) => {
-            const Piece = PIECES[cat.ageFilter] ?? Rook;
+            const Piece = PIECES[cat.age_filter] ?? Rook;
             return (
-              <Card key={cat.id} className="rise space-y-3 p-3.5">
+              <Card key={cat.key} className="rise space-y-3 p-3.5">
                 <div className="flex items-center gap-2.5">
                   {/* La misma pieza que verá el comprador en el boleto. */}
                   <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#1F4A24] text-[#A8D97C]">
-                    <Piece key={cat.ageFilter} className="pop h-[26px] w-[26px]" />
+                    <Piece key={cat.age_filter} className="pop h-[26px] w-[26px]" />
                   </span>
                   <input
                     value={cat.name}
-                    onChange={(e) => updateCategory(cat.id, { name: e.target.value })}
+                    onChange={(e) => updateCategory(cat.key, { name: e.target.value })}
                     aria-label="Nombre de la categoría"
+                    maxLength={80}
                     placeholder="Nombre de la categoría"
                     className={`${fieldClass} font-bold`}
                   />
                   <button
                     type="button"
-                    onClick={() => removeCategory(cat.id)}
-                    disabled={categories.length <= 1 || cat.spotsTaken > 0}
+                    onClick={() => removeCategory(cat.key)}
+                    disabled={categories.length <= 1 || cat.spots_taken > 0}
                     aria-label={`Quitar ${cat.name}`}
-                    title={cat.spotsTaken > 0 ? "Tiene boletos vendidos" : "Quitar categoría"}
+                    title={cat.spots_taken > 0 ? "Tiene boletos vendidos" : "Quitar categoría"}
                     className="grid h-11 w-9 shrink-0 cursor-pointer place-items-center rounded-full text-[#B91C1C] transition active:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:text-[#C9DABD]"
                   >
                     <Trash2 className="h-5 w-5" />
@@ -400,9 +396,9 @@ export function CreateTournamentCard({
                 </div>
                 <div className="grid grid-cols-2 gap-2 min-[375px]:grid-cols-[1.35fr_1fr_1fr]">
                   <div className="col-span-2 min-[375px]:col-span-1">
-                    <Field label="Edad" htmlFor={`age-${cat.id}`}>
-                      <Select id={`age-${cat.id}`} value={cat.ageFilter} onChange={(e) => handleAgePresetChange(cat.id, e.target.value)}>
-                        {AGE_FILTER_OPTIONS.map((opt) => (
+                    <Field label="Edad" htmlFor={`age-${cat.key}`}>
+                      <Select id={`age-${cat.key}`} value={cat.age_filter} onChange={(e) => updateCategory(cat.key, agesOf(e.target.value as AgeFilter))}>
+                        {AGE_FILTERS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}
                           </option>
@@ -410,29 +406,28 @@ export function CreateTournamentCard({
                       </Select>
                     </Field>
                   </div>
-                  <Field label="Precio" htmlFor={`price-${cat.id}`}>
+                  <Field label="Precio" htmlFor={`price-${cat.key}`}>
                     <div className="relative">
                       <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 font-semibold text-[#5C6B5F]">$</span>
                       <input
-                        id={`price-${cat.id}`}
+                        id={`price-${cat.key}`}
                         inputMode="numeric"
-                        value={String(cat.priceMxn)}
-                        onChange={(e) => updateCategory(cat.id, { priceMxn: Number(e.target.value.replace(/\D/g, "") || 0) })}
+                        value={String(cat.price_mxn)}
+                        onChange={(e) => updateCategory(cat.key, { price_mxn: digits(e.target.value) })}
                         className={`${fieldClass} pl-8`}
                       />
                     </div>
                   </Field>
                   <Field
                     label="Lugares"
-                    htmlFor={`spots-${cat.id}`}
-                    hint={cat.spotsTaken > 0 ? `${cat.spotsTaken} vendidos` : undefined}
+                    htmlFor={`spots-${cat.key}`}
+                    hint={cat.spots_taken > 0 ? `${cat.spots_taken} vendidos` : undefined}
                   >
                     <input
-                      id={`spots-${cat.id}`}
+                      id={`spots-${cat.key}`}
                       inputMode="numeric"
-                      value={String(cat.spotsTotal)}
-                      onChange={(e) => updateCategory(cat.id, { spotsTotal: Number(e.target.value.replace(/\D/g, "") || 0) })}
-                      onBlur={() => updateCategory(cat.id, { spotsTotal: Math.max(1, cat.spotsTotal) })}
+                      value={String(cat.spots_total)}
+                      onChange={(e) => updateCategory(cat.key, { spots_total: digits(e.target.value) })}
                       className={fieldClass}
                     />
                   </Field>
@@ -476,19 +471,11 @@ export function CreateTournamentCard({
               <textarea
                 id="t-rules"
                 rows={3}
+                maxLength={5000}
                 value={rules}
                 onChange={(e) => setRules(e.target.value)}
                 placeholder="Pieza tocada, pieza jugada…"
                 className={`${fieldClass} h-auto rounded-[22px] py-3`}
-              />
-            </Field>
-            <Field label="Cierre de venta (opcional)" htmlFor="t-deadline" hint="Vacío: se vende hasta llenar el cupo.">
-              <input
-                id="t-deadline"
-                type="datetime-local"
-                value={registrationDeadline}
-                onChange={(e) => setRegistrationDeadline(e.target.value)}
-                className={fieldClass}
               />
             </Field>
             <Field label="Último día (si dura varios)" htmlFor="t-enddate">
@@ -496,7 +483,7 @@ export function CreateTournamentCard({
                 id="t-enddate"
                 type="date"
                 value={endDate}
-                min={datetime.slice(0, 10)}
+                min={start.slice(0, 10)}
                 onChange={(e) => setEndDate(e.target.value)}
                 className={fieldClass}
               />
@@ -506,19 +493,12 @@ export function CreateTournamentCard({
         {!moreOpen && rules && <p className="mt-2 px-1 text-[13px] text-[#5C6B5F]">Reglas escritas.</p>}
       </div>
 
-      {formError && (
-        <Notice tone="alert">{formError}</Notice>
-      )}
-      {disabledAuth && (
-        <Notice tone="wait">Inicia sesión para guardar.</Notice>
-      )}
+      {formError && <Notice tone="alert">{formError}</Notice>}
 
       <ActionBar>
-        {onCancelEdit && (
-          <Btn size="lg" className="flex-1" onClick={onCancelEdit} disabled={isSubmitting}>
-            Cancelar
-          </Btn>
-        )}
+        <Btn size="lg" className="flex-1" onClick={onCancel} disabled={isSubmitting}>
+          Cancelar
+        </Btn>
         <Btn
           type="submit"
           form="tournament-form"
@@ -526,10 +506,9 @@ export function CreateTournamentCard({
           size="lg"
           className="flex-[2]"
           loading={isSubmitting}
-          disabled={disabledAuth}
           icon={<Save className="h-5 w-5" />}
         >
-          {isEditMode ? "Guardar" : "Guardar borrador"}
+          {initialTournament ? "Guardar" : "Guardar borrador"}
         </Btn>
       </ActionBar>
     </form>

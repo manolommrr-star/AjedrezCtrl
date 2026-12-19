@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, MessageCircle, Pencil, Phone, SlidersHorizontal } from "lucide-react";
+import { ChevronRight, MessageCircle, Pencil, Phone, SlidersHorizontal, Undo2 } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useMemo, useState } from "react";
 import type { Registration, RegistrationFilterState, Tournament } from "@/core/types/supabase";
@@ -25,6 +25,8 @@ import {
   labelClass,
 } from "@/features/dashboard/components/ui";
 import { PaymentsPanel } from "@/features/payments/PaymentsPanel";
+import { RefundSheet } from "@/features/payments/RefundSheet";
+import { paidWithMercadoPago } from "@/features/payments/mercado-pago";
 import { formatTicketCode, ticketQrPayload } from "@/features/qr-checkin/lib/qr-validation";
 import { formatPhone } from "@/features/registrations/lib/player-id";
 import {
@@ -44,7 +46,7 @@ const ATTENDANCE: Registration["attendance_status"][] = ["Presente", "Pendiente"
 type View = "list" | "payments" | "export";
 
 /**
- * Administración: jugadores (lista, ficha, filtros y corrección de datos), pagos y exportación
+ * Administración: jugadores (lista, ficha, filtros y corrección de datos), pagos, devoluciones y exportación
  * de la lista filtrada. La asistencia y el cobro en la entrada se manejan en Asistencia.
  */
 export function PlayersScreen({
@@ -52,12 +54,15 @@ export function PlayersScreen({
   registrations,
   loading,
   onUpdate,
+  onRefresh,
   onCreateTournament,
 }: {
   tournament: Tournament | null;
   registrations: Registration[];
   loading: boolean;
   onUpdate: UpdatePlayerFn;
+  /** Vuelve a pedir la lista (la devolución en línea la hace el servidor). */
+  onRefresh: () => Promise<void>;
   onCreateTournament: () => void;
 }) {
   const [search, setSearch] = useState("");
@@ -70,6 +75,7 @@ export function PlayersScreen({
   const [toolsOpen, setToolsOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editing, setEditing] = useState<Registration | null>(null);
+  const [refunding, setRefunding] = useState<Registration | null>(null);
   const [qr, setQr] = useState<{ id: number; url: string } | null>(null);
 
   const selected = registrations.find((r) => r.id === selectedId) ?? null;
@@ -207,7 +213,7 @@ export function PlayersScreen({
       )}
 
       {view === "payments" ? (
-        <PaymentsPanel tournament={tournament} registrations={registrations} />
+        <PaymentsPanel tournament={tournament} registrations={registrations} onChanged={onRefresh} />
       ) : view === "export" ? (
         <div className="space-y-3">
           <div className="px-1">
@@ -281,7 +287,7 @@ export function PlayersScreen({
 
       {/* ----------------------------- ficha ----------------------------- */}
       <Sheet
-        open={Boolean(selected) && !editing}
+        open={Boolean(selected) && !editing && !refunding}
         onClose={() => setSelectedId(null)}
         title={selected?.full_name ?? ""}
         footer={
@@ -347,9 +353,27 @@ export function PlayersScreen({
                 ],
               ]}
             />
+            {selected.payment_status === "Pagado" && Number(selected.payment_amount ?? 0) > 0 && (
+              <Btn variant="danger" full icon={<Undo2 className="h-[18px] w-[18px]" />} onClick={() => setRefunding(selected)}>
+                Devolver dinero
+              </Btn>
+            )}
           </div>
         )}
       </Sheet>
+
+      {refunding && (
+        <RefundSheet
+          target={{
+            player: refunding.full_name,
+            amount: Number(refunding.payment_amount ?? 0),
+            online: paidWithMercadoPago(refunding) ? { registration_id: refunding.id } : null,
+          }}
+          onDoorRefund={async () => (await onUpdate(refunding.id, { payment_status: "Reembolsado" })).error}
+          onDone={onRefresh}
+          onClose={() => setRefunding(null)}
+        />
+      )}
 
       {editing && (
         <EditPlayerSheet

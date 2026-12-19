@@ -1,12 +1,14 @@
 "use client";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronRight, RefreshCw, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { errorMessage } from "@/core/lib/errors";
 import { createClient } from "@/core/supabase/client";
 import type { Registration, Tournament } from "@/core/types/supabase";
 import { Badge, Btn, Card, Chip, ChipRow, DataList, Notice, SectionTitle, Sheet, Skeleton } from "@/features/dashboard/components/ui";
 import { reviewPayment } from "@/features/payments/mercado-pago";
+import { RefundSheet } from "@/features/payments/RefundSheet";
 import {
   PAYMENT_STATES,
   formatPesos,
@@ -23,19 +25,29 @@ const when = (value: string) =>
   new Date(value).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /** Administración → Pagos: lo cobrado en línea y en la entrada, y el estado de cada cobro de Mercado Pago. */
-export function PaymentsPanel({ tournament, registrations }: { tournament: Tournament; registrations: Registration[] }) {
+export function PaymentsPanel({
+  tournament,
+  registrations,
+  onChanged,
+}: {
+  tournament: Tournament;
+  registrations: Registration[];
+  /** Una devolución cambió los boletos. */
+  onChanged: () => Promise<void>;
+}) {
   const db = createClient() as unknown as SupabaseClient;
   const [payments, setPayments] = useState<OnlinePayment[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [refunding, setRefunding] = useState<OnlinePayment | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [reviewNote, setReviewNote] = useState("");
 
   const load = useCallback(async () => {
     const { data, error: err } = await db.rpc("my_tournament_payments", { p_tournament_id: tournament.id });
-    setError(err ? "No pudimos traer los pagos. Inténtalo otra vez." : "");
+    setError(err ? errorMessage(err, "No pudimos traer los pagos. Inténtalo otra vez.") : "");
     if (!err) setPayments((data as OnlinePayment[] | null) ?? []);
     setLoading(false);
   }, [db, tournament.id]);
@@ -81,10 +93,11 @@ export function PaymentsPanel({ tournament, registrations }: { tournament: Tourn
           <p className="mt-0.5 text-[13px] leading-snug text-[#5C6B5F]">Falta cobrar {formatPesos(totals.doorPending)}</p>
         </Card>
       </div>
+      {totals.refunded > 0 && <p className="px-1 text-[13px] text-[#4A5A4D]">Devuelto a jugadores: <strong>{formatPesos(totals.refunded)}</strong></p>}
 
       {refundsDue > 0 && (
         <Notice tone="alert">
-          {refundsDue === 1 ? "Hay 1 devolución pendiente." : `Hay ${refundsDue} devoluciones pendientes.`} Se reintenta sola: revisa que tengas saldo en Mercado Pago.
+          {refundsDue === 1 ? "Hay 1 devolución pendiente." : `Hay ${refundsDue} devoluciones pendientes.`} Revisa que tengas saldo en Mercado Pago: se reintenta cada 6 horas, o ábrela y devuélvela ahora.
         </Notice>
       )}
 
@@ -162,14 +175,21 @@ export function PaymentsPanel({ tournament, registrations }: { tournament: Tourn
       )}
 
       <Sheet
-        open={Boolean(selected)}
+        open={Boolean(selected) && !refunding}
         onClose={() => setSelectedId(null)}
         title={selected?.player_name ?? "Cobro"}
         footer={
           selected && (
-            <Btn variant="dark" size="lg" full loading={reviewing} icon={<RefreshCw className="h-5 w-5" />} onClick={() => void review()}>
-              Revisar en Mercado Pago
-            </Btn>
+            <div className="space-y-2">
+              {(selected.state === "approved" || selected.state === "refund_due") && (
+                <Btn variant="danger" size="lg" full icon={<Undo2 className="h-5 w-5" />} disabled={reviewing} onClick={() => setRefunding(selected)}>
+                  Devolver dinero
+                </Btn>
+              )}
+              <Btn variant="dark" size="lg" full loading={reviewing} icon={<RefreshCw className="h-5 w-5" />} onClick={() => void review()}>
+                Revisar en Mercado Pago
+              </Btn>
+            </div>
           )
         }
       >
@@ -194,6 +214,15 @@ export function PaymentsPanel({ tournament, registrations }: { tournament: Tourn
           </div>
         )}
       </Sheet>
+      {refunding && (
+        <RefundSheet
+          target={{ player: refunding.player_name ?? "Jugador", amount: Number(refunding.amount), online: { payment_id: refunding.id } }}
+          onDone={async () => {
+            await Promise.all([load(), onChanged()]);
+          }}
+          onClose={() => setRefunding(null)}
+        />
+      )}
     </div>
   );
 }

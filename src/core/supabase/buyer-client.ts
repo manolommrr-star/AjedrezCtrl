@@ -17,8 +17,8 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
 // El sitio de pruebas comparte dominio con el real: cada uno guarda su propia sesión.
-export const BUYER_STORAGE_KEY = IS_TEST_SITE ? "ajedrezctrl-buyer-auth-pruebas" : "ajedrezctrl-buyer-auth";
-export const BUYER_ACCOUNT_TYPE = "buyer";
+const BUYER_STORAGE_KEY = IS_TEST_SITE ? "ajedrezctrl-buyer-auth-pruebas" : "ajedrezctrl-buyer-auth";
+const BUYER_ACCOUNT_TYPE = "buyer";
 
 let buyerClient: SupabaseClient | null = null;
 

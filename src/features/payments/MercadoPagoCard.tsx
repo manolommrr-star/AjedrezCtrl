@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CreditCard, Link2, Unlink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { errorMessage } from "@/core/lib/errors";
 import { createClient } from "@/core/supabase/client";
 import type { Tournament } from "@/core/types/supabase";
 import { Badge, Btn, Card, Disc, Notice, Sheet } from "@/features/dashboard/components/ui";
@@ -34,7 +35,7 @@ export function MercadoPagoCard({
       db.rpc("my_payment_account"),
       db.from("organizers").select("fee_exempt").maybeSingle(),
     ]);
-    if (err) setError("Mercado Pago no respondió. Inténtalo otra vez.");
+    if (err) setError(errorMessage(err, "No pudimos consultar tu cuenta conectada. Inténtalo otra vez."));
     setFeeExempt((organizer as { fee_exempt: boolean } | null)?.fee_exempt ?? null);
     setAccount((data as Account | null) ?? null);
   }, [db]);
@@ -70,7 +71,7 @@ export function MercadoPagoCard({
       .from("tournaments")
       .update({ online_payment: !tournament.online_payment })
       .eq("id", tournament.id);
-    if (err) setError(err.code === "P0001" ? err.message : "No se pudo cambiar el cobro en línea.");
+    if (err) setError(errorMessage(err, "No se pudo cambiar el cobro en línea."));
     else await onChanged();
     setBusy(null);
   };
@@ -79,7 +80,7 @@ export function MercadoPagoCard({
     setBusy("disconnect");
     setError("");
     const { error: err } = await db.rpc("disconnect_payment_account");
-    if (err) setError(err.code === "P0001" ? err.message : "No se pudo desconectar la cuenta.");
+    if (err) setError(errorMessage(err, "No se pudo desconectar la cuenta."));
     else {
       await load();
       await onChanged();

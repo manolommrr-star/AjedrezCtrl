@@ -19,7 +19,7 @@ export async function buildExportFile(format: ExportFormat, tournament: Tourname
   if (format === "xlsx") {
     content = generateTournamentExcelBuffer(tournament, registrations).buffer as ArrayBuffer;
   } else if (format === "xml") {
-    const check = validateForSwissManager(tournament, registrations);
+    const check = validateForSwissManager(tournament);
     if (!check.ok) throw new Error(`Faltan datos para Swiss Manager: ${check.missing.join(", ")}. Complétalo en Editar torneo.`);
     content = generateSwissManagerXml(tournament, registrations);
   } else if (format === "pdf") {

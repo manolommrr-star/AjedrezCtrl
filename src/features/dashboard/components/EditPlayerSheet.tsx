@@ -4,6 +4,7 @@ import { Save } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
 import { formValue } from "@/core/lib/form";
 import type { Registration, TournamentCategory } from "@/core/types/supabase";
+import type { Result } from "@/features/tournaments/services/tournaments-store";
 import { Btn, Notice, Select, Sheet, formatMoney, labelClass } from "@/features/dashboard/components/ui";
 import { fieldClass } from "@/shared/components/ui/brand";
 import {
@@ -17,10 +18,7 @@ import {
 } from "@/features/registrations/lib/player-id";
 import { ageFitsCategory, calculateAge } from "@/features/registrations/lib/table-utils";
 
-export type UpdatePlayerFn = (
-  id: number,
-  updates: Partial<Registration>
-) => Promise<{ data: Registration | null; error?: string }>;
+export type UpdatePlayerFn = (id: number, updates: Partial<Registration>) => Promise<Result<Registration>>;
 
 /** Corrige los datos de un jugador o lo cambia de categoría. */
 export function EditPlayerSheet({

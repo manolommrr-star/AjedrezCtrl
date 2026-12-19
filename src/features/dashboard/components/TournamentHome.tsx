@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Archive,
   Calendar,
   Check,
   ClipboardCheck,
@@ -14,11 +15,11 @@ import {
   MessageCircle,
   Pause,
   Pencil,
+  Play,
   Plus,
   QrCode,
   Rocket,
   Share2,
-  Trash2,
   Trophy,
   Users,
 } from "lucide-react";
@@ -77,23 +78,36 @@ export function EmptyTournament({ onCreate }: { onCreate: () => void }) {
 interface SaleActions {
   tournament: Tournament;
   onPublish: (id: number) => Promise<boolean>;
-  onPause: (id: number) => Promise<boolean>;
+  onSetPaused: (id: number, paused: boolean) => Promise<boolean>;
 }
 
-export function TournamentHero({ tournament, onPublish, onPause }: SaleActions) {
+const SALE = {
+  draft: { label: "Borrador privado", title: "" },
+  open: { label: "Venta abierta", title: "El reloj corre: venta abierta" },
+  paused: { label: "Venta en pausa", title: "Reloj detenido: venta en pausa" },
+  closed: { label: "Venta cerrada", title: "Cayó la bandera: venta cerrada" },
+};
+
+function saleState(t: Tournament): keyof typeof SALE {
+  if (t.status !== "Publicado") return "draft";
+  if (isSaleClosed(t)) return "closed";
+  return t.sale_paused ? "paused" : "open";
+}
+
+export function TournamentHero({ tournament, onPublish, onSetPaused }: SaleActions) {
   const [saleOpen, setSaleOpen] = useState(false);
-  const published = tournament.status === "Publicado";
-  const closed = isSaleClosed(tournament);
+  const sale = saleState(tournament);
+  const calm = sale === "open" || sale === "closed";
 
   return (
     <div className="mt-1 lg:mt-0">
       <span
         className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[12px] leading-none font-bold ${
-          published ? "bg-[#2F6A35] text-white" : "bg-[#FEF3C7] text-[#92400E]"
+          calm ? "bg-[#2F6A35] text-white" : "bg-[#FEF3C7] text-[#92400E]"
         }`}
       >
-        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${published ? "bg-[#A8D97C]" : "bg-[#D97706]"}`} />
-        {published ? (closed ? "Venta cerrada" : "Venta abierta") : "Borrador privado"}
+        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${calm ? "bg-[#A8D97C]" : "bg-[#D97706]"}`} />
+        {SALE[sale].label}
       </span>
       <h1
         className={`${display} rise mt-1.5 max-w-[20ch] text-2xl leading-[1.08] font-extrabold text-balance break-words lg:mt-3 lg:text-[36px]`}
@@ -122,14 +136,14 @@ export function TournamentHero({ tournament, onPublish, onPause }: SaleActions) 
         <Megaphone className="h-5 w-5" />
         Publicar venta
       </button>
-      {saleOpen && <SaleSheet tournament={tournament} onPublish={onPublish} onPause={onPause} onClose={() => setSaleOpen(false)} />}
+      {saleOpen && <SaleSheet tournament={tournament} onPublish={onPublish} onSetPaused={onSetPaused} onClose={() => setSaleOpen(false)} />}
     </div>
   );
 }
 
 /** Todo lo de la venta: abrirla, compartirla (enlace, WhatsApp, QR), ver la página y pausarla. */
-function SaleSheet({ tournament, onPublish, onPause, onClose }: SaleActions & { onClose: () => void }) {
-  const published = tournament.status === "Publicado";
+function SaleSheet({ tournament, onPublish, onSetPaused, onClose }: SaleActions & { onClose: () => void }) {
+  const sale = saleState(tournament);
   const closed = isSaleClosed(tournament);
   const publicUrl = absoluteUrl(tournamentPath(tournament.slug));
   const invite = `Compra tu boleto para ${tournament.name}`;
@@ -173,10 +187,15 @@ function SaleSheet({ tournament, onPublish, onPause, onClose }: SaleActions & { 
     await copyLink();
   };
 
-  if (!published) {
+  if (sale === "draft") {
     const categories = tournament.categories ?? [];
     const checks = [
       { ok: Boolean(tournament.date), label: "Fecha y hora", detail: formatEventDate(tournament.date) },
+      {
+        ok: !closed,
+        label: "Cierre de venta",
+        detail: closed ? "Ya pasó: cámbialo en Editar torneo" : formatEventDate(tournament.registration_close_at),
+      },
       { ok: Boolean(tournament.venue), label: "Lugar", detail: tournament.venue || "Falta el lugar" },
       {
         ok: categories.length > 0,
@@ -277,7 +296,7 @@ function SaleSheet({ tournament, onPublish, onPause, onClose }: SaleActions & { 
               onClick={async () => {
                 setBusy(true);
                 try {
-                  await onPause(tournament.id);
+                  await onSetPaused(tournament.id, true);
                 } finally {
                   setBusy(false);
                   onClose();
@@ -290,22 +309,39 @@ function SaleSheet({ tournament, onPublish, onPause, onClose }: SaleActions & { 
         }
       >
         <p className="text-[15px] leading-relaxed text-[#2F3D32]">
-          Nadie podrá comprar hasta que publiques de nuevo. Los boletos vendidos siguen siendo válidos.
+          Nadie podrá comprar hasta que la reanudes. El enlace, los boletos vendidos y el escáner siguen funcionando.
         </p>
       </Sheet>
     );
   }
 
   return (
-    <Sheet open onClose={onClose} title={closed ? "Cayó la bandera: venta cerrada" : "El reloj corre: venta abierta"}>
+    <Sheet open onClose={onClose} title={SALE[sale].title}>
       <div className="grid grid-cols-1 gap-3">
-        {tournament.registration_close_at && (
-          <p className="flex items-center gap-2 text-sm text-[#4A5A4D]">
-            <Calendar className="h-4 w-4 shrink-0 text-[#2A6B2E]" />
-            {closed
-              ? `Cerró el ${formatEventDate(tournament.registration_close_at)}. Muévela en Editar torneo.`
-              : `Cierra el ${formatEventDate(tournament.registration_close_at)}`}
-          </p>
+        <p className="flex items-center gap-2 text-sm text-[#4A5A4D]">
+          <Calendar className="h-4 w-4 shrink-0 text-[#2A6B2E]" />
+          {closed
+            ? `Cerró el ${formatEventDate(tournament.registration_close_at)}. Muévela en Editar torneo.`
+            : `Cierra el ${formatEventDate(tournament.registration_close_at)}`}
+        </p>
+        {sale === "paused" && (
+          <Btn
+            variant="primary"
+            size="lg"
+            full
+            loading={busy}
+            icon={<Play className="h-5 w-5" />}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await onSetPaused(tournament.id, false);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Reanudar venta
+          </Btn>
         )}
         <button
           type="button"
@@ -340,9 +376,11 @@ function SaleSheet({ tournament, onPublish, onPause, onClose }: SaleActions & { 
             Ver página
           </a>
         </div>
-        <Btn variant="danger" full icon={<Pause className="h-[18px] w-[18px]" />} onClick={() => setView("pause")}>
-          Pausar venta
-        </Btn>
+        {sale === "open" && (
+          <Btn variant="danger" full icon={<Pause className="h-[18px] w-[18px]" />} onClick={() => setView("pause")}>
+            Pausar venta
+          </Btn>
+        )}
       </div>
     </Sheet>
   );
@@ -396,7 +434,6 @@ function ConfirmSheet({
   title,
   body,
   confirmLabel,
-  danger,
   onConfirm,
 }: {
   open: boolean;
@@ -404,7 +441,6 @@ function ConfirmSheet({
   title: string;
   body: string;
   confirmLabel: string;
-  danger?: boolean;
   onConfirm: () => Promise<unknown>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -420,7 +456,7 @@ function ConfirmSheet({
           </Btn>
           <Btn
             size="lg"
-            variant={danger ? "danger" : "dark"}
+            variant="dark"
             className="flex-1"
             loading={busy}
             onClick={async () => {
@@ -450,13 +486,13 @@ function ConfirmSheet({
 export function DraftHome({
   tournament,
   onEdit,
-  onDelete,
+  onArchive,
 }: {
   tournament: Tournament;
   onEdit: () => void;
-  onDelete: (id: number) => Promise<boolean>;
+  onArchive: (id: number) => Promise<boolean>;
 }) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
 
   return (
     <div className="space-y-4">
@@ -471,19 +507,18 @@ export function DraftHome({
         <Btn icon={<Pencil className="h-[18px] w-[18px]" />} onClick={onEdit}>
           Editar torneo
         </Btn>
-        <Btn variant="danger" icon={<Trash2 className="h-[18px] w-[18px]" />} onClick={() => setConfirmDelete(true)}>
-          Eliminar
+        <Btn icon={<Archive className="h-[18px] w-[18px]" />} onClick={() => setConfirmArchive(true)}>
+          Archivar
         </Btn>
       </div>
 
       <ConfirmSheet
-        open={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
-        title="¿Eliminar el borrador?"
-        body="Se borran el torneo y sus categorías. Esta jugada no se puede deshacer."
-        confirmLabel="Eliminar"
-        danger
-        onConfirm={() => onDelete(tournament.id)}
+        open={confirmArchive}
+        onClose={() => setConfirmArchive(false)}
+        title="¿Guardar este tablero?"
+        body="No se borra nada: queda en Torneos anteriores y lo recuperas cuando quieras."
+        confirmLabel="Archivar"
+        onConfirm={() => onArchive(tournament.id)}
       />
     </div>
   );
@@ -498,6 +533,7 @@ export function PublishedHome({
   registrations,
   onEdit,
   onFinish,
+  onArchive,
   onOpenPlayers,
   onOpenScanner,
 }: {
@@ -505,10 +541,13 @@ export function PublishedHome({
   registrations: Registration[];
   onEdit: () => void;
   onFinish: (id: number) => Promise<boolean>;
+  onArchive: (id: number) => Promise<boolean>;
   onOpenPlayers: () => void;
   onOpenScanner: () => void;
 }) {
   const [confirmFinish, setConfirmFinish] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const paid = registrations.filter((r) => r.payment_status === "Pagado" && Number(r.payment_amount ?? 0) > 0).length;
   const { start, busy, error, sheet } = useExport();
 
   const stats = useMemo(() => {
@@ -613,7 +652,30 @@ export function PublishedHome({
         <CategoryTickets tournament={tournament} sold={stats.byCategory} />
       </section>
 
+      <Btn variant="ghost" full icon={<Archive className="h-[18px] w-[18px]" />} onClick={() => setConfirmArchive(true)}>
+        Cancelar y archivar torneo
+      </Btn>
+
       {sheet}
+      {paid > 0 ? (
+        <ConfirmSheet
+          open={confirmArchive}
+          onClose={() => setConfirmArchive(false)}
+          title="Primero, las devoluciones"
+          body={`${paid === 1 ? "Hay 1 boleto pagado" : `Hay ${paid} boletos pagados`}. Devuelve el dinero en Administración y después archiva el torneo. Si ya se jugó, mejor finalízalo.`}
+          confirmLabel="Ir a jugadores"
+          onConfirm={async () => onOpenPlayers()}
+        />
+      ) : (
+        <ConfirmSheet
+          open={confirmArchive}
+          onClose={() => setConfirmArchive(false)}
+          title="¿Tablas por acuerdo?"
+          body="El enlace y los boletos dejan de funcionar. No se borra nada: queda en Torneos anteriores y lo recuperas como borrador."
+          confirmLabel="Archivar"
+          onConfirm={() => onArchive(tournament.id)}
+        />
+      )}
       <ConfirmSheet
         open={confirmFinish}
         onClose={() => setConfirmFinish(false)}
@@ -627,7 +689,7 @@ export function PublishedHome({
 }
 
 function isSaleClosed(tournament: Tournament) {
-  return tournament.registration_close_at ? new Date(tournament.registration_close_at) < new Date() : false;
+  return new Date(tournament.registration_close_at) < new Date();
 }
 
 /** Días completos que faltan para la fecha del torneo (0 = hoy, negativo = ya pasó). */

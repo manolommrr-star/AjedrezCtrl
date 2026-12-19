@@ -1,38 +1,47 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Registration, Tournament } from "@/core/types/supabase";
 import { ExportPanel } from "@/features/dashboard/components/ExportPanel";
-import { SectionTitle, Sheet, Skeleton, formatMoney } from "@/features/dashboard/components/ui";
+import { Btn, SectionTitle, Sheet, Skeleton, formatMoney } from "@/features/dashboard/components/ui";
 import { isActiveRegistration } from "@/features/registrations/lib/table-utils";
 import { getPastTournaments, getTournamentRegistrations } from "@/features/tournaments/services/tournaments-store";
+import { RetryNotice } from "@/features/dashboard/components/RetryNotice";
 import { Ticket, display } from "@/shared/components/ui/brand";
 
 const datePart = (iso: string, options: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleDateString("es-MX", options);
-const statusText = (t: Tournament) => (t.status === "Cancelado" ? "Cancelado" : "Finalizado");
 
-/** Torneos finalizados o cancelados: solo consulta y exportación. */
-export function PastTournaments({ userId }: { userId: string }) {
+/** Torneos finalizados (solo consulta) y archivados, que además se pueden recuperar. */
+export function PastTournaments({ userId, onRestore }: { userId: string; onRestore: (id: number) => Promise<boolean> }) {
   const [list, setList] = useState<Tournament[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [regsError, setRegsError] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const [open, setOpen] = useState<Tournament | null>(null);
   const [regs, setRegs] = useState<{ id: number; data: Registration[] } | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    void getPastTournaments(userId).then(({ data }) => alive && setList(data));
-    return () => {
-      alive = false;
-    };
-  }, [userId]);
+  const load = useCallback(
+    () =>
+      getPastTournaments(userId).then((res) => {
+        setError(res.error);
+        if (res.data) setList(res.data);
+      }),
+    [userId]
+  );
+  useEffect(() => void load(), [load]);
 
+  const loadRegs = useCallback(
+    (id: number) =>
+      getTournamentRegistrations(id).then((res) => {
+        setRegsError(res.error);
+        if (res.data) setRegs({ id, data: res.data });
+      }),
+    []
+  );
   useEffect(() => {
-    if (!open) return;
-    let alive = true;
-    void getTournamentRegistrations(open.id).then(({ data }) => alive && setRegs({ id: open.id, data: data ?? [] }));
-    return () => {
-      alive = false;
-    };
-  }, [open]);
+    if (open) void loadRegs(open.id);
+  }, [open, loadRegs]);
 
   const loaded = open && regs?.id === open.id ? regs.data : null;
   const stats = useMemo(() => {
@@ -48,6 +57,7 @@ export function PastTournaments({ userId }: { userId: string }) {
     return { sold, arrived, paid };
   }, [loaded]);
 
+  if (error && !list) return <RetryNotice className="mt-8" message={error} onRetry={load} />;
   if (!list || list.length === 0) return null;
 
   return (
@@ -63,7 +73,7 @@ export function PastTournaments({ userId }: { userId: string }) {
             >
               <Ticket
                 compact
-                tone={t.status === "Cancelado" ? "muted" : "light"}
+                tone={t.status === "Archivado" ? "muted" : "light"}
                 stub={
                   <>
                     <span className={`${display} text-[22px] leading-none font-extrabold`}>{datePart(t.date, { day: "numeric" })}</span>
@@ -73,7 +83,7 @@ export function PastTournaments({ userId }: { userId: string }) {
               >
                 <span className="min-w-0 pl-2">
                   <span className={`${display} line-clamp-2 text-base leading-tight font-bold`}>{t.name}</span>
-                  <span className="mt-0.5 block text-[13px] text-[#4A5A4D]">{statusText(t)}</span>
+                  <span className="mt-0.5 block text-[13px] text-[#4A5A4D]">{t.status}</span>
                 </span>
               </Ticket>
             </button>
@@ -85,8 +95,23 @@ export function PastTournaments({ userId }: { userId: string }) {
         {open && (
           <div className="space-y-4">
             <p className="text-[15px] text-[#4A5A4D]">
-              {[datePart(open.date, { day: "numeric", month: "long", year: "numeric" }), open.venue || open.modality, statusText(open)].join(", ")}
+              {[datePart(open.date, { day: "numeric", month: "long", year: "numeric" }), open.venue || open.modality, open.status].join(", ")}
             </p>
+            {open.status === "Archivado" && (
+              <Btn
+                variant="primary"
+                full
+                loading={restoring}
+                icon={<RotateCcw className="h-5 w-5" />}
+                onClick={async () => {
+                  setRestoring(true);
+                  if (!(await onRestore(open.id))) setRestoring(false);
+                }}
+              >
+                Recuperar como borrador
+              </Btn>
+            )}
+            {regsError && !loaded && <RetryNotice message={regsError} onRetry={() => loadRegs(open.id)} />}
             {stats ? (
               <dl className="grid grid-cols-3 gap-2 text-center">
                 {[

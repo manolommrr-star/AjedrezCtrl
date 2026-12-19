@@ -3,9 +3,10 @@
 import { MailCheck, Send } from "lucide-react";
 import Link from "next/link";
 import { useState, type SubmitEvent } from "react";
+import { authErrorMessage } from "@/core/lib/errors";
 import { formValue } from "@/core/lib/form";
 import { resetPassword } from "@/core/supabase/session";
-import { AuthAlert, AuthField, AuthLayout, EMAIL_RE, authErrorMessage } from "@/features/auth/AuthLayout";
+import { AuthAlert, AuthField, AuthLayout, EMAIL_RE } from "@/features/auth/AuthLayout";
 import { Btn, btnClass } from "@/features/dashboard/components/ui";
 
 export default function ForgotPasswordPage() {

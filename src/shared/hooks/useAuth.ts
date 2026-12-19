@@ -1,164 +1,67 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { errorMessage } from "@/core/lib/errors";
 import { createClient } from "@/core/supabase/client";
-import { absoluteUrl } from "@/core/lib/routes";
-import type { UserWithAuth, AuthState, SignUpData, SignInData } from "@/core/types/supabase";
+import { getOrganizer } from "@/core/supabase/session";
+import type { Organizer } from "@/core/types/supabase";
 
-const NOT_ORGANIZER_ERROR = "Esta cuenta no tiene acceso al panel de organizador.";
+interface AuthState {
+  user: Organizer | null;
+  loading: boolean;
+  /** Hay sesión, pero no se pudo comprobar la cuenta (por ejemplo, sin internet). */
+  error: string | null;
+}
 
-/*
- * Solo las cuentas de la tabla organizers entran al panel. get_my_profile
- * devuelve null para cualquier otra (p. ej. compradores de boletos).
- */
+const SIGNED_OUT: AuthState = { user: null, loading: false, error: null };
 
+/** Sesión del panel: solo cuentas de la tabla organizers. */
 export function useAuth() {
-  const [state, setState] = useState<AuthState>({
-    user: null,
-    loading: true,
-    isAuthenticated: false,
-  });
+  const [state, setState] = useState<AuthState>({ ...SIGNED_OUT, loading: true });
 
-  const supabase = createClient();
+  const load = useCallback(async () => {
+    const supabase = createClient();
+    const { data } = await supabase.auth.getSession();
+    const userId = data.session?.user.id;
+    if (!userId) return setState(SIGNED_OUT);
 
-  const loadUser = useCallback(async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-
-    if (!session?.user) {
-      setState({ user: null, loading: false, isAuthenticated: false });
-      return;
-    }
-
-    // Perfil de organizador (null si la cuenta no es organizadora)
-    const { data, error } = await supabase.rpc("get_my_profile");
-
+    const { data: organizer, error } = await getOrganizer();
     if (error) {
-      console.error("Error loading profile:", error);
-      setState({ user: null, loading: false, isAuthenticated: false });
-      return;
+      // La sesión se renueva sola cada hora: un fallo de red ahí no debe cerrar
+      // el panel a quien ya estaba dentro.
+      return setState((prev) =>
+        prev.user?.id === userId
+          ? { ...prev, loading: false }
+          : { user: null, loading: false, error: errorMessage(error, "No pudimos comprobar tu cuenta.") }
+      );
     }
-
-    if (!data) {
-      // Not an organizer: leave the dashboard only ("local" keeps other sessions).
-      await supabase.auth.signOut({ scope: "local" });
-      setState({ user: null, loading: false, isAuthenticated: false });
-      return;
+    if (!organizer) {
+      await supabase.auth.signOut({ scope: "local" }); // no es organizador: sale solo del panel
+      return setState(SIGNED_OUT);
     }
-
-    const user = data as UserWithAuth;
-    setState({ user, loading: false, isAuthenticated: true });
-  }, [supabase]);
+    setState({ user: organizer, loading: false, error: null });
+  }, []);
 
   useEffect(() => {
-    // Supabase emits an INITIAL_SESSION event on subscription, which
-    // resolves the initial loading state through this callback.
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        void loadUser();
-      } else {
-        setState({ user: null, loading: false, isAuthenticated: false });
-      }
+    // Al suscribirse, Supabase avisa la sesión inicial: con eso se carga todo.
+    const { data } = createClient().auth.onAuthStateChange((_event, session) => {
+      if (session?.user) void load();
+      else setState(SIGNED_OUT);
     });
+    return () => data.subscription.unsubscribe();
+  }, [load]);
 
-    return () => subscription.unsubscribe();
-  }, [loadUser, supabase.auth]);
+  const retry = useCallback(() => {
+    setState({ ...SIGNED_OUT, loading: true });
+    void load();
+  }, [load]);
 
-  const signUp = async (data: SignUpData): Promise<{ error: string | null }> => {
-    setState(prev => ({ ...prev, loading: true }));
-
-    const { error } = await supabase.auth.signUp({
-      email: data.email,
-      password: data.password,
-      options: {
-        data: {
-          username: data.username,
-          full_name: data.full_name,
-        },
-        emailRedirectTo: absoluteUrl("/"),
-      },
-    });
-
-    if (error) {
-      setState(prev => ({ ...prev, loading: false }));
-      return { error: error.message };
-    }
-
+  const signOut = useCallback(async (): Promise<{ error: string | null }> => {
+    const { error } = await createClient().auth.signOut();
+    if (error) return { error: errorMessage(error, "No se pudo cerrar la sesión. Inténtalo otra vez.") };
+    setState(SIGNED_OUT);
     return { error: null };
-  };
+  }, []);
 
-  const signIn = async (data: SignInData): Promise<{ error: string | null }> => {
-    setState(prev => ({ ...prev, loading: true }));
-
-    const { error } = await supabase.auth.signInWithPassword({
-      email: data.email,
-      password: data.password,
-    });
-
-    if (error) {
-      setState(prev => ({ ...prev, loading: false }));
-      return { error: error.message };
-    }
-
-    const { data: profile } = await supabase.rpc("get_my_profile");
-    if (!profile) {
-      await supabase.auth.signOut({ scope: "local" });
-      setState({ user: null, loading: false, isAuthenticated: false });
-      return { error: NOT_ORGANIZER_ERROR };
-    }
-
-    // loadUser will be called via onAuthStateChange
-    return { error: null };
-  };
-
-  const signOut = async (): Promise<{ error: string | null }> => {
-    const { error } = await supabase.auth.signOut();
-
-    if (error) {
-      return { error: error.message };
-    }
-
-    setState({ user: null, loading: false, isAuthenticated: false });
-    return { error: null };
-  };
-
-  const updateProfile = async (updates: Partial<UserWithAuth>): Promise<{ error: string | null }> => {
-    if (!state.user) return { error: "No user logged in" };
-
-    // Solo el nombre del organizador es editable.
-    const { error } = await (
-      supabase.from("organizers") as unknown as {
-        update: (values: { full_name: string | null }) => {
-          eq: (column: string, value: string) => Promise<{ error: { message: string } | null }>;
-        };
-      }
-    )
-      .update({ full_name: updates.full_name ?? null })
-      .eq("user_id", state.user.id);
-
-    if (error) {
-      return { error: error.message };
-    }
-
-    // Refresh user data
-    await loadUser();
-    return { error: null };
-  };
-
-  const refresh = useCallback(async () => {
-    await loadUser();
-  }, [loadUser]);
-
-  return {
-    user: state.user,
-    loading: state.loading,
-    isAuthenticated: state.isAuthenticated,
-    signUp,
-    signIn,
-    signOut,
-    // Backwards compatibility aliases
-    login: signIn,
-    logout: signOut,
-    updateProfile,
-    refresh,
-  };
+  return { ...state, retry, signOut };
 }

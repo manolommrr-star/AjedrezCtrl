@@ -388,7 +388,7 @@ export function formatMoney(n: number): string {
   return `$${Math.round(n).toLocaleString("es-MX")}`;
 }
 
-export function initials(name: string | null | undefined): string {
+function initials(name: string | null | undefined): string {
   if (!name) return "?";
   return name
     .split(/\s+/)
